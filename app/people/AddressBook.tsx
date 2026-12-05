@@ -1,0 +1,666 @@
+"use client";
+
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import {
+  useEffect,
+  useOptimistic,
+  useRef,
+  useState,
+  useTransition,
+} from "react";
+import Candles from "@/components/Candles";
+import { envelopeFonts } from "@/components/fonts";
+import {
+  CheckIcon,
+  PencilIcon,
+  PlusIcon,
+  PrinterIcon,
+  SearchIcon,
+  TagIcon,
+  TrashIcon,
+} from "@/components/icons";
+import Logo from "@/components/Logo";
+import { formatOneLine } from "@/lib/address/format";
+import { countryName } from "@/lib/address/rules";
+import {
+  PAGE_SIZE,
+  PRINT_KEY,
+  SORTS,
+  filtersToQuery,
+  type Filters,
+  type Person,
+  type Settings,
+  type SortKey,
+  type Summary,
+} from "@/lib/people";
+import GroupsDialog from "./GroupsDialog";
+import PersonDialog from "./PersonDialog";
+import {
+  addToGroup,
+  deletePeople,
+  markSent,
+  selectAllIds,
+  type Result,
+} from "./actions";
+
+type Dialog = { kind: "person"; person: Person | null } | { kind: "groups" };
+
+const flag = (country: string) =>
+  String.fromCodePoint(
+    ...[...country].map((ch) => 0x1f1e6 + ch.charCodeAt(0) - 65),
+  );
+
+const plural = (n: number, one: string, many = `${one}s`) =>
+  `${n.toLocaleString("en")} ${n === 1 ? one : many}`;
+
+export default function AddressBook({
+  email,
+  summary,
+  people,
+  total,
+  filters,
+  settings,
+}: {
+  email: string | null;
+  summary: Summary;
+  people: Person[];
+  total: number;
+  filters: Filters;
+  settings: Settings;
+}) {
+  const router = useRouter();
+  const [isPending, startTransition] = useTransition();
+  const [selected, setSelected] = useState<Set<string>>(() => new Set());
+  const [dialog, setDialog] = useState<Dialog | null>(null);
+  const [notice, setNotice] = useState("");
+  const [q, setQ] = useState(filters.q);
+  const [rows, setOptimisticSent] = useOptimistic(
+    people,
+    (state, change: { ids: Set<string>; sent: boolean }) =>
+      state.map((p) =>
+        change.ids.has(p.id) ? { ...p, sent: change.sent } : p,
+      ),
+  );
+
+  // What the toolbar shows while a navigation is on its way, so a select does
+  // not snap back to its old value, and two quick changes both stick.
+  const [view, setView] = useOptimistic(filters);
+  const latest = useRef(filters);
+  useEffect(() => {
+    if (!isPending) latest.current = filters;
+  }, [filters, isPending]);
+
+  function go(patch: Partial<Filters>) {
+    const next = { ...latest.current, page: 1, ...patch };
+    latest.current = next;
+    startTransition(() => {
+      setView(next);
+      router.replace(`/people${filtersToQuery(next)}`, { scroll: false });
+    });
+  }
+
+  // Search as you type, a beat after the last keystroke.
+  useEffect(() => {
+    if (q.trim() === latest.current.q) return;
+    const timer = setTimeout(() => go({ q: q.trim() }), 300);
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [q]);
+
+  const groupNames = new Map(summary.groups.map((g) => [g.id, g.name]));
+  const filtering = Boolean(
+    filters.q || filters.country || filters.group || filters.sent,
+  );
+  const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+  const first = (filters.page - 1) * PAGE_SIZE + 1;
+  const allSelected =
+    total > 0 &&
+    selected.size >= total &&
+    rows.every((p) => selected.has(p.id));
+
+  function toggle(id: string) {
+    setSelected((current) => {
+      const next = new Set(current);
+      if (!next.delete(id)) next.add(id);
+      return next;
+    });
+  }
+
+  /** Runs a server action, shows its error, and reports whether it worked. */
+  async function run(action: Promise<Result<unknown>>): Promise<boolean> {
+    setNotice("");
+    const result = await action;
+    if (!result.ok) setNotice(result.error);
+    return result.ok;
+  }
+
+  // "Select all" means everyone who matches the filters, on every page.
+  function selectAll() {
+    startTransition(async () => {
+      setNotice("");
+      const result = await selectAllIds(filters);
+      if (!result.ok) return setNotice(result.error);
+      setSelected((current) => new Set([...current, ...result.data]));
+    });
+  }
+
+  function setSent(ids: Set<string>, sent: boolean) {
+    startTransition(async () => {
+      setOptimisticSent({ ids, sent });
+      await run(markSent([...ids], sent));
+    });
+  }
+
+  function removeSelected() {
+    const count = plural(selected.size, "person", "people");
+    if (!window.confirm(`Remove ${count} from your address book?`)) return;
+    startTransition(async () => {
+      if (await run(deletePeople([...selected]))) setSelected(new Set());
+    });
+  }
+
+  function print() {
+    sessionStorage.setItem(PRINT_KEY, JSON.stringify([...selected]));
+    router.push("/print");
+  }
+
+  function openPerson(person: Person | null) {
+    setDialog({ kind: "person", person });
+  }
+
+  return (
+    <>
+      <header className="flex h-16 items-center justify-between gap-4">
+        <Link href="/people" aria-label="Address book">
+          <Logo />
+        </Link>
+        <form
+          action="/auth/signout"
+          method="post"
+          className="flex items-center gap-4 text-sm text-muted"
+        >
+          {email ? (
+            <span className="hidden truncate sm:block">{email}</span>
+          ) : null}
+          <button
+            type="submit"
+            className="rounded-md font-medium transition-colors hover:text-ink"
+          >
+            Sign out
+          </button>
+        </form>
+      </header>
+
+      <section
+        aria-label="This season"
+        className="mt-4 grid gap-4 sm:grid-cols-[1fr_1.5fr_1fr]"
+      >
+        <Stat label="People">
+          <p className="font-display text-5xl font-semibold tracking-tight">
+            {summary.people.toLocaleString("en")}
+          </p>
+        </Stat>
+        <Stat label={`Cards sent, ${summary.season}`}>
+          <div className="flex items-end justify-between gap-4">
+            <p className="font-display text-5xl font-semibold tracking-tight">
+              {summary.sent.toLocaleString("en")}
+              <span className="ml-2 font-sans text-base font-normal tracking-normal text-muted">
+                of {summary.people.toLocaleString("en")}
+              </span>
+            </p>
+            <Candles sent={summary.sent} total={summary.people} />
+          </div>
+        </Stat>
+        <Stat label="Countries">
+          <p className="font-display text-5xl font-semibold tracking-tight">
+            {summary.countries.length}
+            <span className="ml-3 text-2xl tracking-normal" aria-hidden>
+              {summary.countries
+                .slice(0, 4)
+                .map((c) => flag(c.country))
+                .join(" ")}
+            </span>
+          </p>
+        </Stat>
+      </section>
+
+      <section className="mt-8">
+        <div className="flex flex-wrap items-center gap-3">
+          <label className="relative min-w-56 flex-1">
+            <span className="sr-only">Search people and addresses</span>
+            <SearchIcon className="pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 text-muted" />
+            <input
+              type="search"
+              placeholder="Search names, streets, cities"
+              value={q}
+              onChange={(e) => setQ(e.target.value)}
+              className="field pl-10"
+            />
+          </label>
+          <select
+            aria-label="Country"
+            value={view.country}
+            onChange={(e) => go({ country: e.target.value })}
+            className="field w-auto"
+          >
+            <option value="">All countries</option>
+            {summary.countries.map((c) => (
+              <option key={c.country} value={c.country}>
+                {countryName(c.country)} ({c.count})
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label="Group"
+            value={view.group}
+            onChange={(e) =>
+              e.target.value === "manage"
+                ? setDialog({ kind: "groups" })
+                : go({ group: e.target.value })
+            }
+            className="field w-auto"
+          >
+            <option value="">All groups</option>
+            {summary.groups.map((g) => (
+              <option key={g.id} value={g.id}>
+                {g.name} ({g.count})
+              </option>
+            ))}
+            <option value="manage">Edit groups…</option>
+          </select>
+          <select
+            aria-label="Card status"
+            value={view.sent}
+            onChange={(e) => go({ sent: e.target.value as Filters["sent"] })}
+            className="field w-auto"
+          >
+            <option value="">Sent or not</option>
+            <option value="no">Not sent yet</option>
+            <option value="yes">Sent</option>
+          </select>
+          <select
+            aria-label="Sort"
+            value={view.sort}
+            onChange={(e) => go({ sort: e.target.value as SortKey })}
+            className="field w-auto"
+          >
+            {Object.entries(SORTS).map(([key, sort]) => (
+              <option key={key} value={key}>
+                {sort.label}
+              </option>
+            ))}
+          </select>
+          <button
+            type="button"
+            onClick={() => openPerson(null)}
+            className="btn btn-primary"
+          >
+            <PlusIcon />
+            Add person
+          </button>
+        </div>
+
+        {notice ? (
+          <p
+            role="alert"
+            className="mt-4 rounded-field border border-bad/30 bg-bad/6 px-4 py-2.5 text-sm text-bad"
+          >
+            {notice}
+          </p>
+        ) : null}
+
+        {summary.people === 0 ? (
+          <EmptyBook onAdd={() => openPerson(null)} />
+        ) : (
+          <div
+            className={`mt-4 overflow-hidden rounded-card border border-line bg-surface transition-opacity ${isPending ? "opacity-60" : ""}`}
+            aria-busy={isPending}
+          >
+            <div className="flex min-h-12 items-center gap-3 border-b border-line bg-gold-soft/45 px-4 text-sm">
+              <input
+                type="checkbox"
+                aria-label={`Select all ${plural(total, "person", "people")}`}
+                checked={allSelected}
+                ref={(el) => {
+                  if (el) el.indeterminate = selected.size > 0 && !allSelected;
+                }}
+                disabled={total === 0}
+                onChange={() =>
+                  allSelected ? setSelected(new Set()) : selectAll()
+                }
+                className="size-4 accent-(--blue)"
+              />
+              <span className="text-muted">
+                {total === 0
+                  ? "Nobody matches"
+                  : `${first.toLocaleString("en")}–${Math.min(total, first + rows.length - 1).toLocaleString("en")} of ${plural(total, "person", "people")}`}
+              </span>
+              {total > 0 && !allSelected ? (
+                <button
+                  type="button"
+                  onClick={selectAll}
+                  className="font-semibold text-blue underline-offset-4 hover:underline"
+                >
+                  Select all {total.toLocaleString("en")}
+                </button>
+              ) : null}
+              {filtering ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setQ("");
+                    go({ q: "", country: "", group: "", sent: "" });
+                  }}
+                  className="ml-auto text-muted underline-offset-4 hover:text-ink hover:underline"
+                >
+                  Clear filters
+                </button>
+              ) : null}
+            </div>
+
+            <ul>
+              {rows.map((person) => (
+                <li
+                  key={person.id}
+                  className={`grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 border-b border-line px-4 py-3 last:border-b-0 md:grid-cols-[auto_minmax(0,1fr)_minmax(0,1.5fr)_auto_auto] ${selected.has(person.id) ? "bg-blue-soft/50" : ""}`}
+                >
+                  <input
+                    type="checkbox"
+                    aria-label={`Select ${person.name}`}
+                    checked={selected.has(person.id)}
+                    onChange={() => toggle(person.id)}
+                    className="size-4 accent-(--blue)"
+                  />
+                  <div className="min-w-0">
+                    <button
+                      type="button"
+                      onClick={() => openPerson(person)}
+                      className="block max-w-full truncate text-left font-semibold underline-offset-4 hover:underline"
+                    >
+                      {person.name}
+                    </button>
+                    {person.groupIds.length ? (
+                      <div className="mt-1 flex flex-wrap gap-1.5">
+                        {person.groupIds.map((id) =>
+                          groupNames.has(id) ? (
+                            <span
+                              key={id}
+                              className="rounded-full bg-gold-soft px-2 py-0.5 text-xs font-medium text-gold"
+                            >
+                              {groupNames.get(id)}
+                            </span>
+                          ) : null,
+                        )}
+                      </div>
+                    ) : null}
+                  </div>
+                  <p className="col-span-2 col-start-2 row-start-2 mt-1 min-w-0 text-sm leading-snug text-muted md:col-span-1 md:col-start-3 md:row-start-1 md:mt-0">
+                    <span className="text-ink">
+                      {formatOneLine(person) || "No address yet"}
+                    </span>
+                    <span className="mx-1.5" aria-hidden>
+                      ·
+                    </span>
+                    <span className="whitespace-nowrap">
+                      <span aria-hidden>{flag(person.country)} </span>
+                      {countryName(person.country)}
+                    </span>
+                  </p>
+                  <button
+                    type="button"
+                    aria-pressed={person.sent}
+                    onClick={() => setSent(new Set([person.id]), !person.sent)}
+                    className={`col-start-3 row-start-1 inline-flex h-8 items-center gap-1.5 rounded-full border px-3 text-xs font-semibold transition-colors md:col-start-4 ${
+                      person.sent
+                        ? "border-blue bg-blue text-white"
+                        : "border-line text-muted hover:border-muted hover:text-ink"
+                    }`}
+                  >
+                    {person.sent ? <CheckIcon size={14} /> : null}
+                    {person.sent ? "Sent" : "Mark sent"}
+                  </button>
+                  <button
+                    type="button"
+                    aria-label={`Edit ${person.name}`}
+                    onClick={() => openPerson(person)}
+                    className="hidden size-9 place-items-center rounded-full text-muted transition-colors hover:bg-line/60 hover:text-ink md:grid"
+                  >
+                    <PencilIcon size={16} />
+                  </button>
+                </li>
+              ))}
+            </ul>
+
+            {total === 0 ? (
+              <p className="px-4 py-14 text-center text-muted">
+                Nobody in your address book matches that.
+              </p>
+            ) : null}
+          </div>
+        )}
+
+        {pages > 1 ? <Pagination filters={filters} pages={pages} /> : null}
+      </section>
+
+      {selected.size > 0 ? (
+        <div className="fixed inset-x-0 bottom-5 z-20 flex justify-center px-4">
+          <div className="flex max-w-full flex-wrap items-center justify-center gap-2 rounded-2xl border border-line bg-ink px-4 py-2.5 text-sm text-white shadow-paper">
+            <span className="px-1 font-semibold">
+              {selected.size.toLocaleString("en")} selected
+            </span>
+            <button
+              type="button"
+              onClick={print}
+              className="btn h-9 bg-white text-ink hover:bg-gold-soft"
+            >
+              <PrinterIcon size={16} />
+              Print envelopes
+            </button>
+            <BarButton onClick={() => setSent(new Set(selected), true)}>
+              <CheckIcon size={16} />
+              Mark sent
+            </BarButton>
+            <BarButton onClick={() => setSent(new Set(selected), false)}>
+              Not sent
+            </BarButton>
+            <GroupMenu
+              groups={summary.groups}
+              onPick={(group) =>
+                startTransition(async () => {
+                  await run(addToGroup([...selected], group));
+                })
+              }
+            />
+            <BarButton onClick={removeSelected}>
+              <TrashIcon size={16} />
+              Remove
+            </BarButton>
+            <BarButton onClick={() => setSelected(new Set())}>Clear</BarButton>
+          </div>
+        </div>
+      ) : null}
+
+      {dialog?.kind === "person" ? (
+        <div className={envelopeFonts}>
+          <PersonDialog
+            key={dialog.person?.id ?? "new"}
+            person={dialog.person}
+            groups={summary.groups}
+            settings={settings}
+            defaultCountry={lastCountry() ?? settings.from_country}
+            onClose={() => setDialog(null)}
+          />
+        </div>
+      ) : null}
+      {dialog?.kind === "groups" ? (
+        <GroupsDialog groups={summary.groups} onClose={() => setDialog(null)} />
+      ) : null}
+    </>
+  );
+}
+
+function lastCountry(): string | null {
+  try {
+    return localStorage.getItem("mintedcards:country");
+  } catch {
+    return null;
+  }
+}
+
+function Stat({
+  label,
+  children,
+}: {
+  label: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <div className="rounded-card border border-line bg-surface px-6 py-5">
+      <p className="text-sm font-medium text-muted">{label}</p>
+      <div className="mt-2">{children}</div>
+    </div>
+  );
+}
+
+function BarButton({
+  onClick,
+  children,
+}: {
+  onClick: () => void;
+  children: React.ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className="inline-flex h-9 items-center gap-1.5 rounded-field px-3 font-medium text-white/85 transition-colors hover:bg-white/12 hover:text-white"
+    >
+      {children}
+    </button>
+  );
+}
+
+function GroupMenu({
+  groups,
+  onPick,
+}: {
+  groups: Summary["groups"];
+  onPick: (group: { id: string } | { name: string }) => void;
+}) {
+  const [name, setName] = useState("");
+  return (
+    <details className="relative">
+      <summary className="inline-flex h-9 cursor-pointer list-none items-center gap-1.5 rounded-field px-3 font-medium text-white/85 transition-colors hover:bg-white/12 hover:text-white [&::-webkit-details-marker]:hidden">
+        <TagIcon size={16} />
+        Add to group
+      </summary>
+      <div className="absolute bottom-full left-1/2 mb-2 w-56 -translate-x-1/2 rounded-card border border-line bg-surface p-2 text-ink shadow-paper">
+        {groups.map((group) => (
+          <button
+            key={group.id}
+            type="button"
+            onClick={(e) => {
+              e.currentTarget.closest("details")?.removeAttribute("open");
+              onPick({ id: group.id });
+            }}
+            className="block w-full truncate rounded-md px-3 py-2 text-left hover:bg-blue-soft"
+          >
+            {group.name}
+          </button>
+        ))}
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (!name.trim()) return;
+            e.currentTarget.closest("details")?.removeAttribute("open");
+            onPick({ name });
+            setName("");
+          }}
+          className="mt-1 flex gap-1.5"
+        >
+          <input
+            aria-label="New group name"
+            placeholder="New group"
+            maxLength={40}
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            className="field h-9 text-sm"
+          />
+          <button type="submit" className="btn btn-primary h-9 px-3">
+            Add
+          </button>
+        </form>
+      </div>
+    </details>
+  );
+}
+
+function Pagination({ filters, pages }: { filters: Filters; pages: number }) {
+  const href = (page: number) =>
+    `/people${filtersToQuery({ ...filters, page })}`;
+  const { page } = filters;
+  // Always the first and last page, plus the two around the current one.
+  const shown = [...new Set([1, page - 1, page, page + 1, pages])]
+    .filter((p) => p >= 1 && p <= pages)
+    .sort((a, b) => a - b);
+  const link =
+    "grid h-10 min-w-10 place-items-center rounded-field border border-line bg-surface px-3 text-sm font-medium transition-colors hover:border-muted";
+
+  return (
+    <nav
+      aria-label="Pages"
+      className="mt-5 flex flex-wrap items-center justify-center gap-2"
+    >
+      {page > 1 ? (
+        <Link href={href(page - 1)} scroll={false} className={link}>
+          Previous
+        </Link>
+      ) : null}
+      {shown.map((p, i) => (
+        <span key={p} className="flex items-center gap-2">
+          {i > 0 && p - shown[i - 1] > 1 ? (
+            <span className="text-muted" aria-hidden>
+              …
+            </span>
+          ) : null}
+          {p === page ? (
+            <span
+              aria-current="page"
+              className="grid h-10 min-w-10 place-items-center rounded-field bg-ink px-3 text-sm font-semibold text-white"
+            >
+              {p}
+            </span>
+          ) : (
+            <Link href={href(p)} scroll={false} className={link}>
+              {p}
+            </Link>
+          )}
+        </span>
+      ))}
+      {page < pages ? (
+        <Link href={href(page + 1)} scroll={false} className={link}>
+          Next
+        </Link>
+      ) : null}
+    </nav>
+  );
+}
+
+function EmptyBook({ onAdd }: { onAdd: () => void }) {
+  return (
+    <div className="mt-4 rounded-card border border-dashed border-muted/40 px-6 py-16 text-center">
+      <p className="font-display text-3xl font-semibold tracking-tight">
+        Who gets a card this year?
+      </p>
+      <p className="mx-auto mt-3 max-w-md leading-relaxed text-muted">
+        Add the first person and their address. Type a street and pick a match,
+        or a Brazilian CEP, and the rest fills itself in.
+      </p>
+      <button type="button" onClick={onAdd} className="btn btn-primary mt-7">
+        <PlusIcon />
+        Add the first person
+      </button>
+    </div>
+  );
+}

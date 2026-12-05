@@ -1,26 +1,281 @@
 @import "tailwindcss";
 
+/* Warm white paper, navy ink, and the blue and gold of a Hanukkah table. */
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  --bg: #fbf8f2;
+  --surface: #fffefb;
+  --ink: #18223a;
+  --muted: #6b6860;
+  --line: #e8e1d3;
+  --blue: #1f4aa8;
+  --blue-soft: #e9eefa;
+  --gold: #b3841a;
+  --gold-soft: #f8f0da;
+  --flame: #e9a93a;
+  --bad: #b23b2a;
+  color-scheme: light;
 }
 
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-line: var(--line);
+  --color-blue: var(--blue);
+  --color-blue-soft: var(--blue-soft);
+  --color-gold: var(--gold);
+  --color-gold-soft: var(--gold-soft);
+  --color-flame: var(--flame);
+  --color-bad: var(--bad);
+  --font-sans:
+    var(--font-figtree), ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-display: var(--font-fraunces), ui-serif, Georgia, serif;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+@theme {
+  --radius-card: 1rem;
+  --radius-field: 0.625rem;
+  --shadow-paper:
+    0 1px 2px rgb(24 34 58 / 0.05), 0 8px 28px -12px rgb(24 34 58 / 0.18);
+  --animate-flicker: flicker 2.6s ease-in-out infinite;
+
+  @keyframes flicker {
+    0%,
+    100% {
+      transform: scale(1) rotate(-1deg);
+      opacity: 1;
+    }
+    40% {
+      transform: scale(1.06, 0.94) rotate(2deg);
+      opacity: 0.9;
+    }
+    70% {
+      transform: scale(0.96, 1.05) rotate(-2deg);
+      opacity: 0.96;
+    }
   }
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  background: var(--bg);
+  color: var(--ink);
+}
+
+:focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+
+/* Form controls ------------------------------------------------------------ */
+
+@utility field {
+  height: 2.75rem;
+  width: 100%;
+  border-radius: var(--radius-field);
+  border: 1px solid var(--line);
+  background: var(--surface);
+  padding-inline: 0.875rem;
+  font-size: 1rem;
+  color: var(--ink);
+  transition:
+    border-color 0.15s,
+    box-shadow 0.15s;
+  &::placeholder {
+    color: color-mix(in srgb, var(--muted) 65%, transparent);
+  }
+  &:focus {
+    outline: none;
+    border-color: var(--blue);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--blue) 16%, transparent);
+  }
+}
+
+@utility btn {
+  display: inline-flex;
+  height: 2.75rem;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  white-space: nowrap;
+  border-radius: var(--radius-field);
+  padding-inline: 1.125rem;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  transition:
+    background-color 0.15s,
+    border-color 0.15s,
+    opacity 0.15s;
+  &:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+}
+
+@utility btn-primary {
+  background: var(--blue);
+  color: #fff;
+  &:hover:not(:disabled) {
+    background: color-mix(in srgb, var(--blue) 88%, black);
+  }
+}
+
+@utility btn-quiet {
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--ink);
+  &:hover:not(:disabled) {
+    border-color: color-mix(in srgb, var(--muted) 60%, var(--line));
+  }
+}
+
+/* Envelopes ----------------------------------------------------------------
+   Sized in real inches so the screen preview and the printed page are the
+   same thing. 7.25 x 5.25 in is an A7 envelope, the one a 5 x 7 card goes in. */
+
+.envelope {
+  position: relative;
+  width: 7.25in;
+  height: 5.25in;
+  flex: none;
+  overflow: hidden;
+  background: #fff;
+  color: #0e0e10;
+  -webkit-font-smoothing: antialiased;
+}
+
+.envelope-to {
+  position: absolute;
+  left: 50%;
+  top: 56%;
+  width: max-content;
+  max-width: 5.5in;
+  transform: translate(-50%, -50%);
+  text-align: left;
+}
+
+.envelope-return {
+  position: absolute;
+  left: 0.4in;
+  top: 0.36in;
+  max-width: 3in;
+  white-space: pre-line;
+}
+
+.envelope-to,
+.envelope-return {
+  /* Old-style figures look lovely and read badly: a ZIP code needs 1s that
+     are not mistaken for an I. */
+  font-variant-numeric: lining-nums;
+}
+
+.envelope-line {
+  /* A long line wraps with a hanging indent instead of running off the paper. */
+  padding-left: 0.18in;
+  text-indent: -0.18in;
+}
+
+.envelope-country {
+  margin-top: 0.05in;
+}
+
+/* Japanese, Chinese and Korean fall through to the system's Mincho faces. */
+.env-classic,
+.env-script,
+.env-modern {
+  --cjk: "Hiragino Mincho ProN", "Yu Mincho", "Noto Serif CJK JP", "Songti SC";
+}
+
+.env-classic .envelope-name {
+  font-family: var(--font-cormorant), var(--cjk), serif;
+  font-size: 21pt;
+  font-weight: 600;
+  line-height: 1.2;
+  margin-bottom: 0.03in;
+}
+.env-classic .envelope-line,
+.env-classic .envelope-return {
+  font-family: var(--font-garamond), var(--cjk), serif;
+  font-size: 14.5pt;
+  line-height: 1.32;
+}
+.env-classic .envelope-country {
+  font-size: 11.5pt;
+  letter-spacing: 0.14em;
+}
+.env-classic .envelope-return {
+  font-size: 10pt;
+}
+
+.env-script .envelope-name {
+  font-family: var(--font-script), var(--cjk), cursive;
+  font-size: 29pt;
+  line-height: 1.15;
+  margin-bottom: 0.04in;
+}
+.env-script .envelope-line,
+.env-script .envelope-return {
+  font-family: var(--font-cormorant), var(--cjk), serif;
+  font-size: 15.5pt;
+  font-weight: 500;
+  line-height: 1.26;
+}
+.env-script .envelope-country {
+  font-size: 12pt;
+  letter-spacing: 0.14em;
+}
+.env-script .envelope-return {
+  font-size: 10.5pt;
+}
+
+.env-modern .envelope-name {
+  font-family: var(--font-jost), var(--cjk), sans-serif;
+  font-size: 14pt;
+  font-weight: 500;
+  letter-spacing: 0.14em;
+  line-height: 1.4;
+  text-transform: uppercase;
+  margin-bottom: 0.05in;
+}
+.env-modern .envelope-line,
+.env-modern .envelope-return {
+  font-family: var(--font-jost), var(--cjk), sans-serif;
+  font-size: 12.5pt;
+  letter-spacing: 0.02em;
+  line-height: 1.45;
+}
+.env-modern .envelope-country {
+  font-size: 10.5pt;
+  letter-spacing: 0.16em;
+}
+.env-modern .envelope-return {
+  font-size: 9pt;
+}
+
+@media print {
+  body {
+    background: #fff;
+  }
+  .no-print {
+    display: none !important;
+  }
+  .envelope {
+    /* A hair under the page height, so rounding never spills a blank page. */
+    height: 5.24in;
+    break-after: page;
+    break-inside: avoid;
+    box-shadow: none !important;
+    border-radius: 0 !important;
+    zoom: 1 !important;
+  }
+  .envelope:last-child {
+    break-after: auto;
+  }
 }

@@ -1,0 +1,208 @@
+import type { SupabaseClient } from "@supabase/supabase-js";
+import type { Address } from "@/lib/address/format";
+import type { Database } from "@/lib/db/types";
+
+export const PAGE_SIZE = 25;
+
+/** sessionStorage key: the address book leaves the ids to print here. */
+export const PRINT_KEY = "mintedcards:print";
+
+export type Person = Address & {
+  id: string;
+  groupIds: string[];
+  /** This season's card has gone out. */
+  sent: boolean;
+};
+
+export type Group = { id: string; name: string; count: number };
+
+export type Summary = {
+  season: number;
+  people: number;
+  sent: number;
+  countries: { country: string; count: number }[];
+  groups: Group[];
+};
+
+export const SORTS = {
+  name: { label: "Name, A to Z", column: "name_key", ascending: true },
+  "name-desc": { label: "Name, Z to A", column: "name_key", ascending: false },
+  newest: { label: "Newest first", column: "created_at", ascending: false },
+  oldest: { label: "Oldest first", column: "created_at", ascending: true },
+  country: { label: "Country", column: "country", ascending: true },
+  city: { label: "City", column: "city", ascending: true },
+} as const;
+
+export type SortKey = keyof typeof SORTS;
+
+/** What the list is narrowed to. Lives in the URL so a view can be bookmarked. */
+export type Filters = {
+  q: string;
+  country: string;
+  group: string;
+  sent: "" | "yes" | "no";
+  sort: SortKey;
+  page: number;
+};
+
+type RawParams = Record<string, string | string[] | undefined>;
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export function parseFilters(params: RawParams): Filters {
+  const one = (key: string) => {
+    const value = params[key];
+    return (Array.isArray(value) ? value[0] : value)?.trim() ?? "";
+  };
+  const sort = one("sort");
+  const sent = one("sent");
+  const country = one("country").toUpperCase();
+  const group = one("group");
+  return {
+    q: one("q").slice(0, 100),
+    country: /^[A-Z]{2}$/.test(country) ? country : "",
+    group: UUID.test(group) ? group : "",
+    sent: sent === "yes" || sent === "no" ? sent : "",
+    sort: sort in SORTS ? (sort as SortKey) : "name",
+    page: Math.max(1, Math.floor(Number(one("page"))) || 1),
+  };
+}
+
+/** The query string for a set of filters, leaving out the defaults. */
+export function filtersToQuery(filters: Filters): string {
+  const params = new URLSearchParams();
+  if (filters.q) params.set("q", filters.q);
+  if (filters.country) params.set("country", filters.country);
+  if (filters.group) params.set("group", filters.group);
+  if (filters.sent) params.set("sent", filters.sent);
+  if (filters.sort !== "name") params.set("sort", filters.sort);
+  if (filters.page > 1) params.set("page", String(filters.page));
+  const query = params.toString();
+  return query ? `?${query}` : "";
+}
+
+type Client = SupabaseClient<Database>;
+type ListRow = Database["public"]["Views"]["people_list"]["Row"];
+
+const COLUMNS =
+  "id,name,country,line1,line2,neighborhood,city,region,postal_code,group_ids,sent";
+
+export function toPerson(row: Partial<ListRow>): Person {
+  return {
+    id: row.id ?? "",
+    name: row.name ?? "",
+    country: row.country ?? "US",
+    line1: row.line1 ?? "",
+    line2: row.line2 ?? "",
+    neighborhood: row.neighborhood ?? "",
+    city: row.city ?? "",
+    region: row.region ?? "",
+    postal_code: row.postal_code ?? "",
+    groupIds: row.group_ids ?? [],
+    sent: row.sent ?? false,
+  };
+}
+
+/**
+ * Search words, folded the way the `search` column is (lowercase, accents
+ * removed). The database does the folding when the text is not plain ASCII so
+ * both sides agree on letters like ß and ø.
+ */
+async function searchTerms(supabase: Client, q: string): Promise<string[]> {
+  if (!q) return [];
+  let folded = q.toLowerCase();
+  if (/[^\x00-\x7f]/.test(q)) {
+    const { data } = await supabase.rpc("fold", { value: q });
+    if (data) folded = data;
+  }
+  return folded
+    .replace(/[%_*\\,()]/g, " ")
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 8);
+}
+
+function filtered(
+  supabase: Client,
+  columns: string,
+  f: Filters,
+  terms: string[],
+) {
+  let query = supabase.from("people_list").select(columns, { count: "exact" });
+  for (const term of terms) query = query.ilike("search", `%${term}%`);
+  if (f.country) query = query.eq("country", f.country);
+  if (f.group) query = query.contains("group_ids", [f.group]);
+  if (f.sent) query = query.eq("sent", f.sent === "yes");
+  const sort = SORTS[f.sort];
+  query = query.order(sort.column, { ascending: sort.ascending });
+  if (sort.column !== "name_key") query = query.order("name_key");
+  return query.order("id");
+}
+
+export async function listPeople(
+  supabase: Client,
+  filters: Filters,
+): Promise<{ people: Person[]; total: number; page: number }> {
+  const terms = await searchTerms(supabase, filters.q);
+  const fetchPage = (page: number) =>
+    filtered(supabase, COLUMNS, filters, terms)
+      .range((page - 1) * PAGE_SIZE, page * PAGE_SIZE - 1)
+      .overrideTypes<Partial<ListRow>[]>();
+
+  let page = filters.page;
+  let { data, count, error } = await fetchPage(page);
+  // A page past the end (a stale link, or the last row of a page deleted):
+  // PostgREST answers 416 for it, so ask for the count and show the last page.
+  if (error || (data?.length === 0 && page > 1)) {
+    const head = await filtered(supabase, "id", filters, terms).range(0, 0);
+    if (head.error) throw new Error(head.error.message);
+    page = Math.max(1, Math.ceil((head.count ?? 0) / PAGE_SIZE));
+    ({ data, count, error } = await fetchPage(page));
+  }
+  if (error) throw new Error(error.message);
+  return { people: (data ?? []).map(toPerson), total: count ?? 0, page };
+}
+
+/** Every id that matches the filters, across all pages. */
+export async function listIds(
+  supabase: Client,
+  filters: Filters,
+): Promise<string[]> {
+  const terms = await searchTerms(supabase, filters.q);
+  const ids: string[] = [];
+  const CHUNK = 1000;
+  for (let from = 0; ; from += CHUNK) {
+    const { data, error } = await filtered(supabase, "id", filters, terms)
+      .range(from, from + CHUNK - 1)
+      .overrideTypes<{ id: string }[]>();
+    if (error) throw new Error(error.message);
+    ids.push(...(data ?? []).map((row) => row.id));
+    if (!data || data.length < CHUNK) return ids;
+  }
+}
+
+export async function getSummary(supabase: Client): Promise<Summary> {
+  const { data, error } = await supabase.rpc("address_book_summary");
+  if (error) throw new Error(error.message);
+  return data as unknown as Summary;
+}
+
+export type Settings = {
+  from_country: string;
+  return_address: string;
+  envelope_style: "classic" | "script" | "modern";
+};
+
+export const DEFAULT_SETTINGS: Settings = {
+  from_country: "US",
+  return_address: "",
+  envelope_style: "classic",
+};
+
+export async function getSettings(supabase: Client): Promise<Settings> {
+  const { data } = await supabase
+    .from("settings")
+    .select("from_country,return_address,envelope_style")
+    .maybeSingle();
+  return data ? (data as Settings) : DEFAULT_SETTINGS;
+}

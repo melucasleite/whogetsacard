@@ -1,36 +1,116 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Mintedcards
 
-## Getting Started
+An address book for the people you send holiday cards to. It prints the envelopes, and it writes each address the way the destination country does.
 
-First, run the development server:
+![The address book: 58 people, 19 cards sent, 11 countries](public/screens/address-book.png)
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+A card going from New York to São Paulo and one going to Brooklyn come out like this:
+
+```
+Ana e João Souza                The Cohen Family
+Rua Harmonia, 445               284 Prospect Park West
+Apto 82 - Vila Madalena         Apt 4B
+05435-000 São Paulo - SP        Brooklyn, NY 11215
+BRAZIL
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+I made it for my own holiday cards. Some of the people on my list are in the US, but a lot of my friends are from Brazil, and I think an envelope should be written the way the place it is going to writes addresses. My envelopes are 5¼ × 7¼ in, which is why that is the size it prints.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+The hosted copy is at **https://mintedcards.vercel.app**. Anyone can make an account, it costs nothing, and each account only ever sees its own address book.
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+## What it does
 
-## Learn More
+- **Home screen.** How many people you have, how many cards are out this season, and the list: 25 per page, with search, sorting, and filters for country, group and sent or not. Search ignores accents, so `joao` finds João.
+- **Address completion.** Type a Brazilian CEP and the street, bairro, city and state fill in. For any country, type a street and pick a match. Elsewhere a postal code fills in the city and state, for the 60 or so countries [Zippopotam](https://zippopotam.us) covers.
+- **Groups.** Family, Friends, Work, whatever you like. Optional, and a person can be in several.
+- **Select all means all.** It selects everyone who matches the current filters across every page.
+- **Envelope printing.** Pick people, press Print envelopes, and the browser's print dialog opens with one 7¼ × 5¼ in page per envelope (an A7 envelope, the one a 5 × 7 card goes in). Three letterings. Only the name gets the decorative face. The address lines stay in a plain text face with lining figures, so a ZIP code reads as a ZIP code.
 
-To learn more about Next.js, take a look at the following resources:
+## Address formats
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+| Country | What changes                                                                                                        |
+| ------- | ------------------------------------------------------------------------------------------------------------------- |
+| US      | `City, ST ZIP` on the last line.                                                                                    |
+| Brazil  | Complement next to the bairro, CEP in front of the city: `05435-000 São Paulo - SP`.                                |
+| Spain   | Postal code first, province in brackets when it differs from the city: `28200 San Lorenzo de El Escorial (Madrid)`. |
+| Japan   | In Japanese: `〒`, prefecture down to the block, name last with 様. In romaji the order reverses.                   |
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+Those four are hand-tuned in [`lib/address/rules.ts`](lib/address/rules.ts). The other 248 countries and territories use the format strings from Google's [libaddressinput](https://github.com/google/libaddressinput), the dataset behind Chrome's and Android's address forms.
 
-## Deploy on Vercel
+You tell the app which country you mail from. A card that leaves it gets the destination country in capitals on the last line.
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+The formatter has no dependencies and is covered by tests:
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+```ts
+import { formatAddress } from "@/lib/address/format";
+
+formatAddress(
+  {
+    name: "Lucía Fernández",
+    country: "ES",
+    line1: "Calle de Fuencarral, 78",
+    line2: "3º B",
+    neighborhood: "",
+    city: "Madrid",
+    region: "M",
+    postal_code: "28004",
+  },
+  "US", // mailed from
+);
+// ["Lucía Fernández", "Calle de Fuencarral, 78", "3º B", "28004 Madrid", "SPAIN"]
+```
+
+## Run your own copy
+
+You need Node 20.9 or newer, Yarn, and a [Supabase](https://supabase.com) project (the free plan is enough).
+
+1. In the Supabase dashboard, under **Authentication > Sign In / Providers > Email**, turn **Confirm email** off. Supabase's built-in mailer only sends a couple of emails an hour, so with confirmation on, new accounts wait for a message that may not come. (If you have your own SMTP server, set that up and leave it on.)
+
+2. Get the code and point it at your project:
+
+   ```bash
+   git clone https://github.com/melucasleite/mintedcards.git
+   cd mintedcards
+   yarn
+   cp .env.example .env.local        # then paste in your project's URL and publishable key
+   yarn supabase login
+   yarn supabase link --project-ref <your-project-ref>
+   yarn supabase db push             # creates the tables, policies and functions
+   yarn dev
+   ```
+
+3. Open http://localhost:3000 and create an account.
+
+To deploy, import the repository into [Vercel](https://vercel.com/new) and add the two `NEXT_PUBLIC_SUPABASE_*` variables. Vercel's Supabase integration sets them for you.
+
+## Tests and data
+
+`yarn test` runs the address formatter tests. `yarn address-data` downloads libaddressinput again and rewrites `lib/address/rules.json`; run it when a country changes its format. The rest (`dev`, `build`, `lint`, `typecheck`, `format`) do what they say.
+
+## How it is built
+
+- **Next.js 16** (App Router, Server Actions) with TypeScript and Tailwind CSS 4.
+- **Supabase** for Postgres and Auth. Every table has row-level security on `user_id = auth.uid()`, and the join tables use composite foreign keys so one account cannot point at another account's rows. The schema is one file: [`supabase/migrations`](supabase/migrations).
+- **No API keys for address completion.** The browser calls [Photon](https://photon.komoot.io) (street search on OpenStreetMap data), [ViaCEP](https://viacep.com.br) (Brazil) and [Zippopotam](https://zippopotam.us) (postal codes) directly.
+- **Printing is CSS.** An `@page` rule sets the paper to 7.25 × 5.25 in and each envelope is one page. The envelope is sized in real inches on screen too, so the preview is the print.
+
+```
+app/people/          the address book: list, filters, add and edit, bulk actions
+app/print/           envelope preview and the print dialog
+lib/address/         country rules, the formatter, address lookup, tests
+lib/people.ts        list queries and URL filters
+supabase/migrations/ tables, row-level security, SQL functions
+```
+
+## Limits
+
+- Envelopes are one size, 5¼ × 7¼ in. A different size means changing the `@page` rule and `.envelope` in [`app/globals.css`](app/globals.css).
+- No import from a spreadsheet yet. People are added one at a time.
+- No password reset email. Sign-in is email and password, and the hosted copy has no mail server.
+- A season is a calendar year. Cards sent in early January count toward the new year.
+- An account holds up to 5,000 people.
+- Photon and ViaCEP are free public services. If one is down, type the address in by hand.
+
+## License
+
+[MIT](LICENSE). The address rules in `lib/address/rules.json` come from libaddressinput (CC-BY 4.0). Street suggestions are © OpenStreetMap contributors.

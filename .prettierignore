@@ -1,0 +1,7 @@
+.next
+node_modules
+lib/db/types.ts
+lib/address/rules.json
+yarn.lock
+supabase/.temp
+AGENTS.md
