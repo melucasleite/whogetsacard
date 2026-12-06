@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import Image, { type StaticImageData } from "next/image";
 import Link from "next/link";
 import Envelope from "@/components/Envelope";
@@ -8,9 +9,15 @@ import {
   formatEnvelope,
   type Address,
 } from "@/lib/address/format";
+import { OPEN_GRAPH, SITE_DESCRIPTION, SITE_NAME, SITE_URL } from "@/lib/site";
 import addPersonShot from "@/public/screens/add-person.png";
 import printShot from "@/public/screens/print.png";
 import selectShot from "@/public/screens/select-and-print.png";
+
+export const metadata: Metadata = {
+  alternates: { canonical: "/" },
+  openGraph: { ...OPEN_GRAPH, url: "/" },
+};
 
 const GITHUB = "https://github.com/melucasleite/mintedcards";
 // TODO(owner): swap in an email address here if you would rather get mail
@@ -115,9 +122,39 @@ const STEPS: {
   },
 ];
 
+// What the page is, in the vocabulary search engines read (schema.org).
+const STRUCTURED_DATA = {
+  "@context": "https://schema.org",
+  "@type": "WebApplication",
+  name: SITE_NAME,
+  url: SITE_URL,
+  description: SITE_DESCRIPTION,
+  applicationCategory: "UtilitiesApplication",
+  operatingSystem: "Any",
+  browserRequirements: "Requires JavaScript",
+  isAccessibleForFree: true,
+  offers: { "@type": "Offer", price: "0", priceCurrency: "USD" },
+  featureList: [
+    "Address book for holiday cards with groups, search and filters",
+    "Envelope printing in the destination country's address format",
+    "Address completion from a Brazilian CEP or a street search",
+    "Import from an Excel spreadsheet",
+    "Envelope sizes A7, A6, A2, A9, #10, C6, DL, C5 or custom",
+  ],
+  screenshot: `${SITE_URL}/screens/address-book.png`,
+  license: "https://opensource.org/license/mit",
+  sameAs: [GITHUB],
+};
+
 export default function Home() {
   return (
     <div className={`flex flex-1 flex-col ${envelopeFonts}`}>
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{
+          __html: JSON.stringify(STRUCTURED_DATA).replace(/</g, "\\u003c"),
+        }}
+      />
       <header className="mx-auto flex h-16 w-full max-w-6xl items-center justify-between px-5 sm:px-8">
         <Logo />
         <nav className="flex items-center gap-6 text-sm font-medium text-muted">
@@ -209,7 +246,7 @@ export default function Home() {
 
         <section className="mx-auto mt-10 w-full max-w-6xl px-5 sm:px-8 lg:mt-28">
           <h2 className="max-w-2xl font-display text-[1.7rem] leading-tight font-semibold tracking-tight text-balance sm:text-4xl">
-            Four friends, four post offices
+            How the US, Brazil, Spain and Japan write an address
           </h2>
           <p className="mt-3 max-w-2xl text-lg leading-relaxed text-muted">
             Mailed from the US, so the three that cross a border end with the

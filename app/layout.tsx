@@ -1,19 +1,30 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { figtree, fraunces } from "@/components/fonts";
+import {
+  OPEN_GRAPH,
+  SITE_DESCRIPTION,
+  SITE_NAME,
+  SITE_TITLE,
+  SITE_URL,
+} from "@/lib/site";
 import "./globals.css";
 
+// The share image, favicon and touch icon come from the files next to this
+// one: opengraph-image.png, favicon.ico, icon.svg and apple-icon.png.
 export const metadata: Metadata = {
-  metadataBase: new URL("https://mintedcards.vercel.app"),
-  title: {
-    default: "Mintedcards: address your holiday cards",
-    template: "%s · Mintedcards",
-  },
-  description:
-    "An address book for holiday cards. Keep everyone's address, pick who gets a card, and print the envelopes in each country's own format.",
-  openGraph: {
-    images: [{ url: "/screens/address-book.png", width: 2560, height: 1600 }],
+  metadataBase: new URL(SITE_URL),
+  title: { default: SITE_TITLE, template: `%s · ${SITE_NAME}` },
+  description: SITE_DESCRIPTION,
+  applicationName: SITE_NAME,
+  openGraph: OPEN_GRAPH,
+  twitter: {
+    card: "summary_large_image",
+    title: SITE_TITLE,
+    description: SITE_DESCRIPTION,
   },
 };
+
+export const viewport: Viewport = { themeColor: "#fbf8f2" };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (

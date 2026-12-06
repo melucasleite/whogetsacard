@@ -4,7 +4,11 @@ import { Suspense } from "react";
 import Logo from "@/components/Logo";
 import LoginForm from "./LoginForm";
 
-export const metadata: Metadata = { title: "Sign in" };
+// A sign-in form is no use as a search result.
+export const metadata: Metadata = {
+  title: "Sign in",
+  robots: { index: false, follow: true },
+};
 
 export default function LoginPage() {
   return (

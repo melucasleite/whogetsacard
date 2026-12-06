@@ -11,7 +11,10 @@ import {
 import { createClient, getUser } from "@/lib/supabase/server";
 import AddressBook from "./AddressBook";
 
-export const metadata: Metadata = { title: "Address book" };
+export const metadata: Metadata = {
+  title: "Address book",
+  robots: { index: false, follow: false },
+};
 
 export default function PeoplePage({ searchParams }: PageProps<"/people">) {
   return (
