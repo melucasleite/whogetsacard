@@ -227,7 +227,7 @@ export default function AddressBook({
             onClick={() => setDialog({ kind: "import" })}
             className="inline-flex items-center gap-1.5 rounded-md font-medium transition-colors hover:text-ink"
           >
-            <UploadIcon size={16} />
+            <UploadIcon size={16} className="hidden sm:block" />
             Import
           </button>
           <button
@@ -235,7 +235,7 @@ export default function AddressBook({
             onClick={() => setDialog({ kind: "settings" })}
             className="inline-flex items-center gap-1.5 rounded-md font-medium transition-colors hover:text-ink"
           >
-            <SlidersIcon size={16} />
+            <SlidersIcon size={16} className="hidden sm:block" />
             Settings
           </button>
           <button
@@ -478,7 +478,7 @@ export default function AddressBook({
               {rows.map((person) => (
                 <li
                   key={person.id}
-                  className={`grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 border-b border-line px-4 py-3 last:border-b-0 md:grid-cols-[auto_minmax(0,1fr)_minmax(0,1.5fr)_auto_auto] ${selected.has(person.id) ? "bg-blue-soft/50" : ""}`}
+                  className={`grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 border-b border-line px-4 py-3 last:border-b-0 md:grid-cols-[auto_minmax(0,1fr)_minmax(0,1.6fr)_9.5rem_5.75rem_auto] ${selected.has(person.id) ? "bg-blue-soft/50" : ""}`}
                 >
                   <input
                     type="checkbox"
@@ -510,23 +510,23 @@ export default function AddressBook({
                       </div>
                     ) : null}
                   </div>
-                  <p className="col-span-2 col-start-2 row-start-2 mt-1 min-w-0 text-sm leading-snug text-muted md:col-span-1 md:col-start-3 md:row-start-1 md:mt-0">
-                    <span className="text-ink">
-                      {formatOneLine(person) || "No address yet"}
-                    </span>
-                    <span className="mx-1.5" aria-hidden>
-                      ·
-                    </span>
-                    <span className="whitespace-nowrap">
-                      <span aria-hidden>{flag(person.country)} </span>
-                      {countryName(person.country)}
-                    </span>
+                  <p className="col-span-2 col-start-2 row-start-2 mt-1 min-w-0 text-sm leading-snug md:col-span-1 md:col-start-3 md:row-start-1 md:mt-0">
+                    {formatOneLine(person) || "No address yet"}
+                  </p>
+                  {/* Its own column on a wide screen, its own line on a phone.
+                      The widths are fixed so the columns line up row to row. */}
+                  <p
+                    title={countryName(person.country)}
+                    className="col-span-2 col-start-2 row-start-3 min-w-0 truncate text-sm text-muted md:col-span-1 md:col-start-4 md:row-start-1"
+                  >
+                    <span aria-hidden>{flag(person.country)} </span>
+                    {countryName(person.country)}
                   </p>
                   <button
                     type="button"
                     aria-pressed={person.sent}
                     onClick={() => setSent(new Set([person.id]), !person.sent)}
-                    className={`col-start-3 row-start-1 inline-flex h-8 items-center gap-1.5 rounded-full border px-3 text-xs font-semibold transition-colors md:col-start-4 ${
+                    className={`col-start-3 row-start-1 inline-flex h-8 items-center gap-1.5 justify-self-end rounded-full border px-3 text-xs font-semibold transition-colors md:col-start-5 ${
                       person.sent
                         ? "border-blue bg-blue text-white"
                         : "border-line text-muted hover:border-muted hover:text-ink"
