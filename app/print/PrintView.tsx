@@ -10,8 +10,19 @@ import { ArrowLeftIcon, CheckIcon, PrinterIcon } from "@/components/icons";
 import { formatEnvelope } from "@/lib/address/format";
 import { COUNTRIES } from "@/lib/address/rules";
 import {
+  ENVELOPE_SIZES,
+  MAX_SIDE,
+  MIN_SIDE,
+  fromInches,
+  presetFor,
+  sizeLabel,
+  toInches,
+  type EnvelopeSize,
+} from "@/lib/envelopes";
+import {
   DEFAULT_SETTINGS,
   PRINT_KEY,
+  parseYear,
   type Person,
   type Settings,
 } from "@/lib/people";
@@ -28,6 +39,8 @@ export default function PrintView() {
   const [settings, setSettings] = useState<Settings>(DEFAULT_SETTINGS);
   const [printed, setPrinted] = useState(false);
   const [marked, setMarked] = useState<"" | "busy" | "done">("");
+  // The year that was on screen in the address book. 0 is this year.
+  const [year, setYear] = useState(0);
   const opened = useRef(false);
   const saveTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
 
@@ -35,11 +48,13 @@ export default function PrintView() {
   useEffect(() => {
     let cancelled = false;
     async function load(): Promise<State> {
-      let ids: unknown = [];
+      let saved: { ids?: unknown; year?: unknown } = {};
       try {
-        ids = JSON.parse(sessionStorage.getItem(PRINT_KEY) ?? "[]");
+        saved = JSON.parse(sessionStorage.getItem(PRINT_KEY) ?? "{}") ?? {};
       } catch {}
+      const { ids } = saved;
       if (!Array.isArray(ids) || ids.length === 0) return { kind: "empty" };
+      if (!cancelled) setYear(parseYear(saved.year));
       const result = await peopleForPrint(ids);
       if (!result.ok) return { kind: "error", message: result.error };
       if (!cancelled) setSettings(result.data.settings);
@@ -110,6 +125,10 @@ export default function PrintView() {
 
   const { people } = state;
   const count = people.length;
+  const size: EnvelopeSize = {
+    width: settings.envelope_width,
+    height: settings.envelope_height,
+  };
   const noStreet = people.filter((p) => !p.line1.trim());
 
   async function markAll() {
@@ -117,6 +136,7 @@ export default function PrintView() {
     const result = await markSent(
       people.map((p) => p.id),
       true,
+      year || undefined,
     );
     setMarked(result.ok ? "done" : "");
   }
@@ -124,7 +144,7 @@ export default function PrintView() {
   return (
     <div className="mx-auto grid max-w-[1180px] gap-8 px-5 py-6 sm:px-8 lg:grid-cols-[19rem_1fr] print:block print:max-w-none print:p-0">
       {/* One envelope per page, edge to edge. */}
-      <style>{`@page { size: 7.25in 5.25in; margin: 0; }`}</style>
+      <style>{`@page { size: ${size.width}in ${size.height}in; margin: 0; }`}</style>
 
       <aside className="no-print flex flex-col gap-5 lg:sticky lg:top-6 lg:self-start">
         <Link
@@ -139,8 +159,8 @@ export default function PrintView() {
             {count} {count === 1 ? "envelope" : "envelopes"}
           </h1>
           <p className="mt-2 text-sm leading-relaxed text-muted">
-            In the print dialog, pick the 5¼ × 7¼ in paper size (A7 envelope),
-            margins None and scale 100%.
+            In the print dialog, pick the {sizeLabel(size)} paper size, margins
+            None and scale 100%.
           </p>
         </div>
 
@@ -173,6 +193,11 @@ export default function PrintView() {
                     ? "Marking…"
                     : `Mark ${count === 1 ? "this card" : `all ${count}`} as sent`}
                 </button>
+                {year ? (
+                  <p className="mt-2 text-xs text-muted">
+                    Counts as a {year} card.
+                  </p>
+                ) : null}
               </>
             )}
           </div>
@@ -183,6 +208,31 @@ export default function PrintView() {
             No street address for {noStreet.map((p) => p.name).join(", ")}.
           </p>
         ) : null}
+
+        <label className="flex flex-col gap-1.5 text-sm font-medium">
+          Sent from
+          <textarea
+            rows={4}
+            maxLength={400}
+            placeholder={
+              "The Rosen Family\n12 Maple Street\nBrooklyn, NY 11215"
+            }
+            value={settings.return_address}
+            onChange={(e) => update({ return_address: e.target.value })}
+            className="field h-auto resize-none py-2.5 leading-snug"
+          />
+          <span className="text-xs leading-relaxed font-normal text-muted">
+            Your name and address, printed small in the top left corner. Leave
+            it empty to print none.
+          </span>
+        </label>
+
+        <SizePicker
+          size={size}
+          onChange={(next) =>
+            update({ envelope_width: next.width, envelope_height: next.height })
+          }
+        />
 
         <fieldset>
           <legend className="text-sm font-medium">Lettering</legend>
@@ -232,20 +282,6 @@ export default function PrintView() {
             line.
           </span>
         </label>
-
-        <label className="flex flex-col gap-1.5 text-sm font-medium">
-          Return address (optional)
-          <textarea
-            rows={3}
-            maxLength={400}
-            placeholder={
-              "The Rosen Family\n12 Maple Street\nBrooklyn, NY 11215"
-            }
-            value={settings.return_address}
-            onChange={(e) => update({ return_address: e.target.value })}
-            className="field h-auto resize-none py-2.5 leading-snug"
-          />
-        </label>
       </aside>
 
       <div className="flex flex-col items-center gap-6 overflow-x-auto pb-10 print:block print:overflow-visible print:p-0">
@@ -255,6 +291,7 @@ export default function PrintView() {
             lines={formatEnvelope(person, settings.from_country)}
             style={settings.envelope_style}
             returnAddress={settings.return_address}
+            size={size}
             className="rounded-md shadow-paper [zoom:0.5] sm:[zoom:0.8] xl:[zoom:1]"
           />
         ))}
@@ -262,3 +299,118 @@ export default function PrintView() {
     </div>
   );
 }
+
+type Unit = "in" | "mm";
+
+/** A preset, or any two sides typed in inches or millimetres. */
+function SizePicker({
+  size,
+  onChange,
+}: {
+  size: EnvelopeSize;
+  onChange: (size: EnvelopeSize) => void;
+}) {
+  const preset = presetFor(size);
+  const [custom, setCustom] = useState(!preset);
+  const [unit, setUnit] = useState<Unit>("in");
+  // What is typed, which is not always a size yet ("5." on the way to "5.5").
+  const [typed, setTyped] = useState(() => sides(size, "in"));
+
+  const inRange = (value: number) => value >= MIN_SIDE && value <= MAX_SIDE;
+  const short = toInches(Number(typed.short), unit);
+  const long = toInches(Number(typed.long), unit);
+  const valid = inRange(short) && inRange(long);
+
+  function type(next: { short: string; long: string }, nextUnit = unit) {
+    setTyped(next);
+    const a = toInches(Number(next.short), nextUnit);
+    const b = toInches(Number(next.long), nextUnit);
+    // The long side is the width, whichever box it was typed in.
+    if (inRange(a) && inRange(b)) {
+      onChange({ width: Math.max(a, b), height: Math.min(a, b) });
+    }
+  }
+
+  return (
+    <div className="flex flex-col gap-2">
+      <label className="flex flex-col gap-1.5 text-sm font-medium">
+        Envelope size
+        <select
+          value={custom ? "custom" : (preset?.id ?? "custom")}
+          onChange={(e) => {
+            const picked = ENVELOPE_SIZES.find((s) => s.id === e.target.value);
+            setCustom(!picked);
+            if (picked) {
+              onChange({ width: picked.width, height: picked.height });
+            } else {
+              setTyped(sides(size, unit));
+            }
+          }}
+          className="field"
+        >
+          {ENVELOPE_SIZES.map((s) => (
+            <option key={s.id} value={s.id}>
+              {s.name} · {s.note}
+            </option>
+          ))}
+          <option value="custom">Custom size…</option>
+        </select>
+      </label>
+      {custom ? (
+        <>
+          <div className="grid grid-cols-[1fr_1fr_auto] gap-2 text-xs font-medium text-muted">
+            <label className="flex flex-col gap-1">
+              Short side
+              <input
+                type="number"
+                inputMode="decimal"
+                step="any"
+                value={typed.short}
+                onChange={(e) => type({ ...typed, short: e.target.value })}
+                className="field px-2.5 text-ink"
+              />
+            </label>
+            <label className="flex flex-col gap-1">
+              Long side
+              <input
+                type="number"
+                inputMode="decimal"
+                step="any"
+                value={typed.long}
+                onChange={(e) => type({ ...typed, long: e.target.value })}
+                className="field px-2.5 text-ink"
+              />
+            </label>
+            <div className="flex flex-col gap-1">
+              <span aria-hidden>Unit</span>
+              <select
+                aria-label="Unit"
+                value={unit}
+                onChange={(e) => {
+                  const next = e.target.value as Unit;
+                  setUnit(next);
+                  setTyped(sides(size, next));
+                }}
+                className="field w-auto px-2 text-ink"
+              >
+                <option value="in">in</option>
+                <option value="mm">mm</option>
+              </select>
+            </div>
+          </div>
+          {valid ? null : (
+            <p className="text-xs leading-relaxed text-bad" role="alert">
+              Each side has to be between {fromInches(MIN_SIDE, unit)} and{" "}
+              {fromInches(MAX_SIDE, unit)} {unit}.
+            </p>
+          )}
+        </>
+      ) : null}
+    </div>
+  );
+}
+
+const sides = (size: EnvelopeSize, unit: Unit) => ({
+  short: String(fromInches(size.height, unit)),
+  long: String(fromInches(size.width, unit)),
+});

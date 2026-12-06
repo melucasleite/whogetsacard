@@ -68,6 +68,7 @@ export default function PersonDialog({
   person,
   groups,
   settings,
+  season,
   defaultCountry,
   onClose,
 }: {
@@ -75,6 +76,8 @@ export default function PersonDialog({
   person: Person | null;
   groups: Group[];
   settings: Settings;
+  /** The year on screen: the one the "card is sent" box is about. */
+  season: number;
   defaultCountry: string;
   onClose: (changed: boolean) => void;
 }) {
@@ -190,6 +193,7 @@ export default function PersonDialog({
       groupIds,
       newGroups: pendingGroup ? [...newGroups, pendingGroup] : newGroups,
       sent,
+      year: season,
     });
     if (!result.ok) {
       setError(result.error);
@@ -352,14 +356,21 @@ export default function PersonDialog({
               onChange={(e) => setSent(e.target.checked)}
               className="size-4 accent-(--blue)"
             />
-            This season&apos;s card is sent
+            The {season} card is sent
           </label>
         </div>
 
         <div className="flex flex-col gap-3 md:sticky md:top-0 md:self-start">
           <p className="text-sm font-medium">On the envelope</p>
           <div className="overflow-hidden rounded-lg border border-line shadow-paper [zoom:0.44] sm:[zoom:0.5]">
-            <Envelope lines={lines} style={settings.envelope_style} />
+            <Envelope
+              lines={lines}
+              style={settings.envelope_style}
+              size={{
+                width: settings.envelope_width,
+                height: settings.envelope_height,
+              }}
+            />
           </div>
           <p className="text-xs leading-relaxed text-muted">
             Written the way {countryLabel(draft.country)} writes addresses.

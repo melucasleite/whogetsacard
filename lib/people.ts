@@ -1,6 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Address } from "@/lib/address/format";
 import type { Database } from "@/lib/db/types";
+import { DEFAULT_SIZE } from "@/lib/envelopes";
 
 export const PAGE_SIZE = 25;
 
@@ -10,14 +11,19 @@ export const PRINT_KEY = "mintedcards:print";
 export type Person = Address & {
   id: string;
   groupIds: string[];
-  /** This season's card has gone out. */
+  /** The card for the year on screen has gone out. */
   sent: boolean;
 };
 
 export type Group = { id: string; name: string; count: number };
 
 export type Summary = {
+  /** The year the numbers are for. */
   season: number;
+  /** This year. */
+  current: number;
+  /** Every year that has at least one card marked as sent, newest first. */
+  seasons: number[];
   people: number;
   sent: number;
   countries: { country: string; count: number }[];
@@ -43,7 +49,18 @@ export type Filters = {
   sent: "" | "yes" | "no";
   sort: SortKey;
   page: number;
+  /** The year whose cards are on screen. 0 means this year. */
+  year: number;
 };
+
+/** Cards are counted per calendar year, the way `current_season()` does. */
+export const thisYear = () => new Date().getUTCFullYear();
+
+/** A year from the browser, or 0 when it is not one. */
+export function parseYear(value: unknown): number {
+  const year = Number(value);
+  return Number.isInteger(year) && year >= 2000 && year <= 2100 ? year : 0;
+}
 
 type RawParams = Record<string, string | string[] | undefined>;
 
@@ -65,6 +82,7 @@ export function parseFilters(params: RawParams): Filters {
     sent: sent === "yes" || sent === "no" ? sent : "",
     sort: sort in SORTS ? (sort as SortKey) : "name",
     page: Math.max(1, Math.floor(Number(one("page"))) || 1),
+    year: parseYear(one("year")),
   };
 }
 
@@ -77,6 +95,7 @@ export function filtersToQuery(filters: Filters): string {
   if (filters.sent) params.set("sent", filters.sent);
   if (filters.sort !== "name") params.set("sort", filters.sort);
   if (filters.page > 1) params.set("page", String(filters.page));
+  if (filters.year) params.set("year", String(filters.year));
   const query = params.toString();
   return query ? `?${query}` : "";
 }
@@ -85,9 +104,10 @@ type Client = SupabaseClient<Database>;
 type ListRow = Database["public"]["Views"]["people_list"]["Row"];
 
 const COLUMNS =
-  "id,name,country,line1,line2,neighborhood,city,region,postal_code,group_ids,sent";
+  "id,name,country,line1,line2,neighborhood,city,region,postal_code,group_ids,sent,sent_seasons";
 
-export function toPerson(row: Partial<ListRow>): Person {
+/** `season` picks the year `sent` is about. Without it, this year. */
+export function toPerson(row: Partial<ListRow>, season?: number): Person {
   return {
     id: row.id ?? "",
     name: row.name ?? "",
@@ -99,7 +119,9 @@ export function toPerson(row: Partial<ListRow>): Person {
     region: row.region ?? "",
     postal_code: row.postal_code ?? "",
     groupIds: row.group_ids ?? [],
-    sent: row.sent ?? false,
+    sent: season
+      ? (row.sent_seasons ?? []).includes(season)
+      : (row.sent ?? false),
   };
 }
 
@@ -128,11 +150,13 @@ function filtered(
   f: Filters,
   terms: string[],
 ) {
+  const season = f.year || thisYear();
   let query = supabase.from("people_list").select(columns, { count: "exact" });
   for (const term of terms) query = query.ilike("search", `%${term}%`);
   if (f.country) query = query.eq("country", f.country);
   if (f.group) query = query.contains("group_ids", [f.group]);
-  if (f.sent) query = query.eq("sent", f.sent === "yes");
+  if (f.sent === "yes") query = query.contains("sent_seasons", [season]);
+  if (f.sent === "no") query = query.not("sent_seasons", "cs", `{${season}}`);
   const sort = SORTS[f.sort];
   query = query.order(sort.column, { ascending: sort.ascending });
   if (sort.column !== "name_key") query = query.order("name_key");
@@ -160,7 +184,12 @@ export async function listPeople(
     ({ data, count, error } = await fetchPage(page));
   }
   if (error) throw new Error(error.message);
-  return { people: (data ?? []).map(toPerson), total: count ?? 0, page };
+  const season = filters.year || thisYear();
+  return {
+    people: (data ?? []).map((row) => toPerson(row, season)),
+    total: count ?? 0,
+    page,
+  };
 }
 
 /** Every id that matches the filters, across all pages. */
@@ -181,8 +210,12 @@ export async function listIds(
   }
 }
 
-export async function getSummary(supabase: Client): Promise<Summary> {
-  const { data, error } = await supabase.rpc("address_book_summary");
+/** The home screen numbers for one year. 0 means this year. */
+export async function getSummary(supabase: Client, year = 0): Promise<Summary> {
+  const { data, error } = await supabase.rpc(
+    "address_book_summary",
+    year ? { for_season: year } : {},
+  );
   if (error) throw new Error(error.message);
   return data as unknown as Summary;
 }
@@ -191,18 +224,25 @@ export type Settings = {
   from_country: string;
   return_address: string;
   envelope_style: "classic" | "script" | "modern";
+  /** Inches. The width is the long side. */
+  envelope_width: number;
+  envelope_height: number;
 };
 
 export const DEFAULT_SETTINGS: Settings = {
   from_country: "US",
   return_address: "",
   envelope_style: "classic",
+  envelope_width: DEFAULT_SIZE.width,
+  envelope_height: DEFAULT_SIZE.height,
 };
 
 export async function getSettings(supabase: Client): Promise<Settings> {
   const { data } = await supabase
     .from("settings")
-    .select("from_country,return_address,envelope_style")
+    .select(
+      "from_country,return_address,envelope_style,envelope_width,envelope_height",
+    )
     .maybeSingle();
   return data ? (data as Settings) : DEFAULT_SETTINGS;
 }

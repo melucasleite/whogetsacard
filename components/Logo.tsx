@@ -1,4 +1,4 @@
-/** An envelope sealed with a small gold star. */
+/** An envelope closed with a gold seal. */
 export function LogoMark({ size = 28 }: { size?: number }) {
   return (
     <svg width={size} height={size} viewBox="0 0 32 32" fill="none" aria-hidden>
@@ -19,20 +19,15 @@ export function LogoMark({ size = 28 }: { size?: number }) {
         strokeLinecap="round"
         strokeLinejoin="round"
       />
-      {/* The halo keeps the star clear of the flap lines at small sizes. */}
-      <g
-        fill="var(--surface)"
+      {/* The halo keeps the seal clear of the flap lines at small sizes. */}
+      <circle
+        cx="16"
+        cy="17.5"
+        r="3.6"
+        fill="var(--gold)"
         stroke="var(--surface)"
-        strokeWidth="2.4"
-        strokeLinejoin="round"
-      >
-        <path d="M16 12.2 20.2 19.4h-8.4z" />
-        <path d="M16 21.8 11.8 14.6h8.4z" />
-      </g>
-      <g fill="var(--gold)">
-        <path d="M16 12.2 20.2 19.4h-8.4z" />
-        <path d="M16 21.8 11.8 14.6h8.4z" />
-      </g>
+        strokeWidth="1.6"
+      />
     </svg>
   );
 }

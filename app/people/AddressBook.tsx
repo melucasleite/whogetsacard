@@ -9,7 +9,6 @@ import {
   useState,
   useTransition,
 } from "react";
-import Candles from "@/components/Candles";
 import { envelopeFonts } from "@/components/fonts";
 import {
   CheckIcon,
@@ -17,8 +16,10 @@ import {
   PlusIcon,
   PrinterIcon,
   SearchIcon,
+  SlidersIcon,
   TagIcon,
   TrashIcon,
+  UploadIcon,
 } from "@/components/icons";
 import Logo from "@/components/Logo";
 import { formatOneLine } from "@/lib/address/format";
@@ -35,7 +36,9 @@ import {
   type Summary,
 } from "@/lib/people";
 import GroupsDialog from "./GroupsDialog";
+import ImportDialog from "./ImportDialog";
 import PersonDialog from "./PersonDialog";
+import SettingsDialog from "./SettingsDialog";
 import {
   addToGroup,
   deletePeople,
@@ -44,7 +47,11 @@ import {
   type Result,
 } from "./actions";
 
-type Dialog = { kind: "person"; person: Person | null } | { kind: "groups" };
+type Dialog =
+  | { kind: "person"; person: Person | null }
+  | { kind: "groups" }
+  | { kind: "settings" }
+  | { kind: "import" };
 
 const flag = (country: string) =>
   String.fromCodePoint(
@@ -74,6 +81,8 @@ export default function AddressBook({
   const [selected, setSelected] = useState<Set<string>>(() => new Set());
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const [notice, setNotice] = useState("");
+  // A plain remark, where `notice` is something that went wrong.
+  const [info, setInfo] = useState("");
   const [q, setQ] = useState(filters.q);
   const [rows, setOptimisticSent] = useOptimistic(
     people,
@@ -108,6 +117,14 @@ export default function AddressBook({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [q]);
 
+  const season = summary.season;
+  // This year, last year, and back to the first year with a card in it.
+  const firstYear = Math.min(summary.current - 1, season, ...summary.seasons);
+  const years = Array.from(
+    { length: summary.current - firstYear + 1 },
+    (_, i) => summary.current - i,
+  );
+
   const groupNames = new Map(summary.groups.map((g) => [g.id, g.name]));
   const filtering = Boolean(
     filters.q || filters.country || filters.group || filters.sent,
@@ -130,6 +147,7 @@ export default function AddressBook({
   /** Runs a server action, shows its error, and reports whether it worked. */
   async function run(action: Promise<Result<unknown>>): Promise<boolean> {
     setNotice("");
+    setInfo("");
     const result = await action;
     if (!result.ok) setNotice(result.error);
     return result.ok;
@@ -139,16 +157,34 @@ export default function AddressBook({
   function selectAll() {
     startTransition(async () => {
       setNotice("");
+      setInfo("");
       const result = await selectAllIds(filters);
       if (!result.ok) return setNotice(result.error);
       setSelected((current) => new Set([...current, ...result.data]));
     });
   }
 
+  // Everyone the filters match who has no card yet for the year on screen,
+  // on every page. It replaces the selection: these are the ones to print.
+  function selectUnsent() {
+    startTransition(async () => {
+      setNotice("");
+      setInfo("");
+      const result = await selectAllIds({ ...filters, sent: "no" });
+      if (!result.ok) return setNotice(result.error);
+      setSelected(new Set(result.data));
+      if (result.data.length === 0) {
+        setInfo(
+          `Everyone ${filtering ? "who matches " : ""}already has a ${season} card.`,
+        );
+      }
+    });
+  }
+
   function setSent(ids: Set<string>, sent: boolean) {
     startTransition(async () => {
       setOptimisticSent({ ids, sent });
-      await run(markSent([...ids], sent));
+      await run(markSent([...ids], sent, season));
     });
   }
 
@@ -161,7 +197,10 @@ export default function AddressBook({
   }
 
   function print() {
-    sessionStorage.setItem(PRINT_KEY, JSON.stringify([...selected]));
+    sessionStorage.setItem(
+      PRINT_KEY,
+      JSON.stringify({ ids: [...selected], year: season }),
+    );
     router.push("/print");
   }
 
@@ -184,6 +223,22 @@ export default function AddressBook({
             <span className="hidden truncate sm:block">{email}</span>
           ) : null}
           <button
+            type="button"
+            onClick={() => setDialog({ kind: "import" })}
+            className="inline-flex items-center gap-1.5 rounded-md font-medium transition-colors hover:text-ink"
+          >
+            <UploadIcon size={16} />
+            Import
+          </button>
+          <button
+            type="button"
+            onClick={() => setDialog({ kind: "settings" })}
+            className="inline-flex items-center gap-1.5 rounded-md font-medium transition-colors hover:text-ink"
+          >
+            <SlidersIcon size={16} />
+            Settings
+          </button>
+          <button
             type="submit"
             className="rounded-md font-medium transition-colors hover:text-ink"
           >
@@ -201,7 +256,28 @@ export default function AddressBook({
             {summary.people.toLocaleString("en")}
           </p>
         </Stat>
-        <Stat label={`Cards sent, ${summary.season}`}>
+        <Stat
+          label={
+            <label className="flex items-center gap-2">
+              Cards sent in
+              <select
+                aria-label="Year"
+                value={view.year || summary.current}
+                onChange={(e) => {
+                  const year = Number(e.target.value);
+                  go({ year: year === summary.current ? 0 : year });
+                }}
+                className="-my-1 h-7 rounded-md border border-line bg-surface px-1.5 font-semibold text-ink"
+              >
+                {years.map((year) => (
+                  <option key={year} value={year}>
+                    {year}
+                  </option>
+                ))}
+              </select>
+            </label>
+          }
+        >
           <div className="flex items-end justify-between gap-4">
             <p className="font-display text-5xl font-semibold tracking-tight">
               {summary.sent.toLocaleString("en")}
@@ -209,7 +285,25 @@ export default function AddressBook({
                 of {summary.people.toLocaleString("en")}
               </span>
             </p>
-            <Candles sent={summary.sent} total={summary.people} />
+            <div
+              role="progressbar"
+              aria-label="Cards sent"
+              aria-valuemin={0}
+              aria-valuemax={summary.people}
+              aria-valuenow={summary.sent}
+              className="mb-2.5 h-2 w-32 overflow-hidden rounded-full bg-line"
+            >
+              <div
+                className={`h-full rounded-full transition-[width] ${
+                  summary.people > 0 && summary.sent >= summary.people
+                    ? "bg-gold"
+                    : "bg-blue"
+                }`}
+                style={{
+                  width: `${summary.people ? Math.min(100, (summary.sent / summary.people) * 100) : 0}%`,
+                }}
+              />
+            </div>
           </div>
         </Stat>
         <Stat label="Countries">
@@ -310,8 +404,20 @@ export default function AddressBook({
           </p>
         ) : null}
 
+        {info ? (
+          <p
+            role="status"
+            className="mt-4 rounded-field border border-line bg-gold-soft/60 px-4 py-2.5 text-sm"
+          >
+            {info}
+          </p>
+        ) : null}
+
         {summary.people === 0 ? (
-          <EmptyBook onAdd={() => openPerson(null)} />
+          <EmptyBook
+            onAdd={() => openPerson(null)}
+            onImport={() => setDialog({ kind: "import" })}
+          />
         ) : (
           <div
             className={`mt-4 overflow-hidden rounded-card border border-line bg-surface transition-opacity ${isPending ? "opacity-60" : ""}`}
@@ -343,6 +449,15 @@ export default function AddressBook({
                   className="font-semibold text-blue underline-offset-4 hover:underline"
                 >
                   Select all {total.toLocaleString("en")}
+                </button>
+              ) : null}
+              {total > 0 && filters.sent !== "yes" ? (
+                <button
+                  type="button"
+                  onClick={selectUnsent}
+                  className="font-semibold text-blue underline-offset-4 hover:underline"
+                >
+                  Select not sent
                 </button>
               ) : null}
               {filtering ? (
@@ -488,6 +603,7 @@ export default function AddressBook({
             person={dialog.person}
             groups={summary.groups}
             settings={settings}
+            season={season}
             defaultCountry={lastCountry() ?? settings.from_country}
             onClose={() => setDialog(null)}
           />
@@ -495,6 +611,17 @@ export default function AddressBook({
       ) : null}
       {dialog?.kind === "groups" ? (
         <GroupsDialog groups={summary.groups} onClose={() => setDialog(null)} />
+      ) : null}
+      {dialog?.kind === "import" ? (
+        <ImportDialog
+          defaultCountry={settings.from_country}
+          onClose={() => setDialog(null)}
+        />
+      ) : null}
+      {dialog?.kind === "settings" ? (
+        <div className={envelopeFonts}>
+          <SettingsDialog settings={settings} onClose={() => setDialog(null)} />
+        </div>
       ) : null}
     </>
   );
@@ -512,12 +639,12 @@ function Stat({
   label,
   children,
 }: {
-  label: string;
+  label: React.ReactNode;
   children: React.ReactNode;
 }) {
   return (
     <div className="rounded-card border border-line bg-surface px-6 py-5">
-      <p className="text-sm font-medium text-muted">{label}</p>
+      <div className="text-sm font-medium text-muted">{label}</div>
       <div className="mt-2">{children}</div>
     </div>
   );
@@ -647,7 +774,13 @@ function Pagination({ filters, pages }: { filters: Filters; pages: number }) {
   );
 }
 
-function EmptyBook({ onAdd }: { onAdd: () => void }) {
+function EmptyBook({
+  onAdd,
+  onImport,
+}: {
+  onAdd: () => void;
+  onImport: () => void;
+}) {
   return (
     <div className="mt-4 rounded-card border border-dashed border-muted/40 px-6 py-16 text-center">
       <p className="font-display text-3xl font-semibold tracking-tight">
@@ -657,10 +790,16 @@ function EmptyBook({ onAdd }: { onAdd: () => void }) {
         Add the first person and their address. Type a street and pick a match,
         or a Brazilian CEP, and the rest fills itself in.
       </p>
-      <button type="button" onClick={onAdd} className="btn btn-primary mt-7">
-        <PlusIcon />
-        Add the first person
-      </button>
+      <div className="mt-7 flex flex-wrap justify-center gap-3">
+        <button type="button" onClick={onAdd} className="btn btn-primary">
+          <PlusIcon />
+          Add the first person
+        </button>
+        <button type="button" onClick={onImport} className="btn btn-quiet">
+          <UploadIcon />
+          Import from Excel
+        </button>
+      </div>
     </div>
   );
 }

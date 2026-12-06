@@ -12,31 +12,6 @@ export type Database = {
   __InternalSupabase: {
     PostgrestVersion: "17.1"
   }
-  graphql_public: {
-    Tables: {
-      [_ in never]: never
-    }
-    Views: {
-      [_ in never]: never
-    }
-    Functions: {
-      graphql: {
-        Args: {
-          extensions?: Json
-          operationName?: string
-          query?: string
-          variables?: Json
-        }
-        Returns: Json
-      }
-    }
-    Enums: {
-      [_ in never]: never
-    }
-    CompositeTypes: {
-      [_ in never]: never
-    }
-  }
   public: {
     Tables: {
       groups: {
@@ -193,7 +168,9 @@ export type Database = {
       }
       settings: {
         Row: {
+          envelope_height: number
           envelope_style: string
+          envelope_width: number
           from_country: string
           return_address: string
           updated_at: string
@@ -201,14 +178,18 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          envelope_height?: number
           envelope_style?: string
+          envelope_width?: number
           from_country?: string
           return_address?: string
           updated_at?: string
           user_id?: string
         }
         Update: {
+          envelope_height?: number
           envelope_style?: string
+          envelope_width?: number
           from_country?: string
           return_address?: string
           updated_at?: string
@@ -234,6 +215,7 @@ export type Database = {
           region: string | null
           search: string | null
           sent: boolean | null
+          sent_seasons: number[] | null
           updated_at: string | null
           user_id: string | null
         }
@@ -253,6 +235,7 @@ export type Database = {
           region?: string | null
           search?: string | null
           sent?: never
+          sent_seasons?: never
           updated_at?: string | null
           user_id?: string | null
         }
@@ -271,6 +254,7 @@ export type Database = {
           region?: string | null
           search?: string | null
           sent?: never
+          sent_seasons?: never
           updated_at?: string | null
           user_id?: string | null
         }
@@ -282,11 +266,14 @@ export type Database = {
         Args: { ids: string[]; target: string }
         Returns: undefined
       }
-      address_book_summary: { Args: Record<PropertyKey, never>; Returns: Json }
+      address_book_summary: { Args: { for_season?: number }; Returns: Json }
       current_season: { Args: Record<PropertyKey, never>; Returns: number }
       delete_people: { Args: { ids: string[] }; Returns: undefined }
       fold: { Args: { value: string }; Returns: string }
-      mark_sent: { Args: { ids: string[]; sent: boolean }; Returns: undefined }
+      mark_sent: {
+        Args: { for_season?: number; ids: string[]; sent: boolean }
+        Returns: undefined
+      }
       people_by_ids: {
         Args: { ids: string[] }
         Returns: {
@@ -304,6 +291,7 @@ export type Database = {
           region: string | null
           search: string | null
           sent: boolean | null
+          sent_seasons: number[] | null
           updated_at: string | null
           user_id: string | null
         }[]
@@ -442,9 +430,6 @@ export type CompositeTypes<
     : never
 
 export const Constants = {
-  graphql_public: {
-    Enums: {},
-  },
   public: {
     Enums: {},
   },

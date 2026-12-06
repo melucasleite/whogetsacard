@@ -14,17 +14,19 @@ Apto 82 - Vila Madalena         Apt 4B
 BRAZIL
 ```
 
-I made it for my own holiday cards. Some of the people on my list are in the US, but a lot of my friends are from Brazil, and I think an envelope should be written the way the place it is going to writes addresses. My envelopes are 5¼ × 7¼ in, which is why that is the size it prints.
+I made it for my own holiday cards. Some of the people on my list are in the US, but a lot of my friends are from Brazil, and I think an envelope should be written the way the place it is going to writes addresses. My envelopes are 5¼ × 7¼ in, which is why that is the size it starts on.
 
 The hosted copy is at **https://mintedcards.vercel.app**. Anyone can make an account, it costs nothing, and each account only ever sees its own address book.
 
 ## What it does
 
-- **Home screen.** How many people you have, how many cards are out this season, and the list: 25 per page, with search, sorting, and filters for country, group and sent or not. Search ignores accents, so `joao` finds João.
+- **Home screen.** How many people you have, how many cards went out in the year you pick, and the list: 25 per page, with search, sorting, and filters for country, group and sent or not. Search ignores accents, so `joao` finds João.
 - **Address completion.** Type a Brazilian CEP and the street, bairro, city and state fill in. For any country, type a street and pick a match. Elsewhere a postal code fills in the city and state, for the 60 or so countries [Zippopotam](https://zippopotam.us) covers.
+- **Excel import.** Download the template from the Import dialog, fill in one person per row, and choose the file. A spreadsheet you already keep works as well if its first row names the columns, in English, Portuguese or Spanish. Country names (`Brasil`, `USA`), full state names and ZIP codes that lost their leading zero are sorted out on the way in, and people you already have are skipped.
 - **Groups.** Family, Friends, Work, whatever you like. Optional, and a person can be in several.
-- **Select all means all.** It selects everyone who matches the current filters across every page.
-- **Envelope printing.** Pick people, press Print envelopes, and the browser's print dialog opens with one 7¼ × 5¼ in page per envelope (an A7 envelope, the one a 5 × 7 card goes in). Three letterings. Only the name gets the decorative face. The address lines stay in a plain text face with lining figures, so a ZIP code reads as a ZIP code.
+- **Select all means all.** It selects everyone who matches the current filters across every page. Select not sent does the same for everyone still waiting on a card.
+- **A year at a time.** Cards are counted per calendar year. Pick a past year to see, or fix, who got a card then.
+- **Envelope printing.** Pick people, press Print envelopes, and the browser's print dialog opens with one page per envelope. The size starts at 5¼ × 7¼ in (an A7 envelope, the one a 5 × 7 card goes in); the print screen has A6, A2, A9, #10, C6, DL and C5 as well, or any two sides in inches or millimetres. Three letterings, and your own name and address in the top left corner if you fill in Sent from under Settings. Only the name gets the decorative face. The address lines stay in a plain text face with lining figures, so a ZIP code reads as a ZIP code.
 
 ## Address formats
 
@@ -85,14 +87,14 @@ To deploy, import the repository into [Vercel](https://vercel.com/new) and add t
 
 ## Tests and data
 
-`yarn test` runs the address formatter tests. `yarn address-data` downloads libaddressinput again and rewrites `lib/address/rules.json`; run it when a country changes its format. The rest (`dev`, `build`, `lint`, `typecheck`, `format`) do what they say.
+`yarn test` runs the address formatter and spreadsheet import tests. `yarn address-data` downloads libaddressinput again and rewrites `lib/address/rules.json`; run it when a country changes its format. `yarn import-template` rewrites `public/mintedcards-template.xlsx` from the columns in `scripts/build-import-template.mjs`. The rest (`dev`, `build`, `lint`, `typecheck`, `format`) do what they say.
 
 ## How it is built
 
 - **Next.js 16** (App Router, Server Actions) with TypeScript and Tailwind CSS 4.
 - **Supabase** for Postgres and Auth. Every table has row-level security on `user_id = auth.uid()`, and the join tables use composite foreign keys so one account cannot point at another account's rows. The schema is one file: [`supabase/migrations`](supabase/migrations).
 - **No API keys for address completion.** The browser calls [Photon](https://photon.komoot.io) (street search on OpenStreetMap data), [ViaCEP](https://viacep.com.br) (Brazil) and [Zippopotam](https://zippopotam.us) (postal codes) directly.
-- **Printing is CSS.** An `@page` rule sets the paper to 7.25 × 5.25 in and each envelope is one page. The envelope is sized in real inches on screen too, so the preview is the print.
+- **Printing is CSS.** An `@page` rule sets the paper to the envelope size and each envelope is one page. The envelope is sized in real inches on screen too, so the preview is the print.
 
 ```
 app/people/          the address book: list, filters, add and edit, bulk actions
@@ -104,10 +106,11 @@ supabase/migrations/ tables, row-level security, SQL functions
 
 ## Limits
 
-- Envelopes are one size, 5¼ × 7¼ in. A different size means changing the `@page` rule and `.envelope` in [`app/globals.css`](app/globals.css).
+- On envelopes much smaller or larger than A7 the lettering scales, but only between 80% and 120%, so a long address can wrap on a small one.
 - No import from a spreadsheet yet. People are added one at a time.
 - No password reset email. Sign-in is email and password, and the hosted copy has no mail server.
-- A season is a calendar year. Cards sent in early January count toward the new year.
+- Cards are counted per calendar year. One sent in early January counts toward the new year unless you switch the year back first.
+- Import reads `.xlsx` only. Save an old `.xls` or a CSV as `.xlsx` first.
 - An account holds up to 5,000 people.
 - Photon and ViaCEP are free public services. If one is down, type the address in by hand.
 

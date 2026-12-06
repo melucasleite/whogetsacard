@@ -3,10 +3,13 @@
 import { refresh } from "next/cache";
 import { normalizePostal, type Address } from "@/lib/address/format";
 import { COUNTRIES } from "@/lib/address/rules";
+import { DEFAULT_SIZE, cleanSide } from "@/lib/envelopes";
+import { personKey } from "@/lib/import";
 import {
   getSettings,
   listIds,
   parseFilters,
+  parseYear,
   toPerson,
   type Filters,
   type Person,
@@ -45,6 +48,12 @@ const uuids = (values: unknown): string[] =>
     ? [...new Set(values.filter((v): v is string => UUID.test(String(v))))]
     : [];
 
+/** The year argument for `mark_sent`. Empty lets the database use this year. */
+const season = (year: unknown) => {
+  const valid = parseYear(year);
+  return valid ? { for_season: valid } : {};
+};
+
 type Supabase = Awaited<ReturnType<typeof createClient>>;
 
 /** The id of the group with this name, creating it when it is new. */
@@ -70,6 +79,8 @@ export type PersonInput = Address & {
   /** Names of groups to create and put this person in. */
   newGroups: string[];
   sent: boolean;
+  /** The year `sent` is about. Left out, it is this year. */
+  year?: number;
 };
 
 export async function savePerson(input: PersonInput): Promise<Result<string>> {
@@ -142,6 +153,7 @@ export async function savePerson(input: PersonInput): Promise<Result<string>> {
   const { error } = await supabase.rpc("mark_sent", {
     ids: [id],
     sent: Boolean(input.sent),
+    ...season(input.year),
   });
   if (error) return fail(error.message);
 
@@ -158,12 +170,18 @@ export async function deletePeople(ids: string[]): Promise<Result> {
   return done(null);
 }
 
-export async function markSent(ids: string[], sent: boolean): Promise<Result> {
+/** Marks cards as sent, or not, for one year. Without a year, this year. */
+export async function markSent(
+  ids: string[],
+  sent: boolean,
+  year?: number,
+): Promise<Result> {
   const { supabase, signedIn } = await session();
   if (!signedIn) return fail(SIGNED_OUT);
   const { error } = await supabase.rpc("mark_sent", {
     ids: uuids(ids),
     sent: Boolean(sent),
+    ...season(year),
   });
   if (error) return fail(error.message);
   refresh();
@@ -225,6 +243,103 @@ export async function deleteGroup(id: string): Promise<Result> {
   return done(null);
 }
 
+export type ImportInput = Address & { groups: string[] };
+
+/** How many people one `importPeople` call takes. The dialog sends batches. */
+const IMPORT_BATCH = 500;
+
+/**
+ * Adds people read from a spreadsheet. Someone already in the address book
+ * with the same name, country, street and postal code is skipped, so the same
+ * file can be imported twice.
+ */
+export async function importPeople(
+  input: ImportInput[],
+): Promise<Result<{ added: number; skipped: number }>> {
+  const { supabase, signedIn } = await session();
+  if (!signedIn) return fail(SIGNED_OUT);
+  if (!Array.isArray(input) || input.length > IMPORT_BATCH) {
+    return fail("That is too many people for one batch.");
+  }
+
+  // The rows come from the browser, so clean them the way savePerson does.
+  const rows = input.flatMap((raw) => {
+    const country = text(raw?.country, 2).toUpperCase();
+    const name = text(raw?.name, 200);
+    if (!name || !COUNTRY_CODES.has(country)) return [];
+    const groups = Array.isArray(raw.groups) ? raw.groups : [];
+    return [
+      {
+        person: {
+          id: crypto.randomUUID(),
+          name,
+          country,
+          line1: text(raw.line1, 200),
+          line2: text(raw.line2, 200),
+          neighborhood: text(raw.neighborhood, 120),
+          city: text(raw.city, 120),
+          region: text(raw.region, 120),
+          postal_code: normalizePostal(country, text(raw.postal_code, 20)),
+        },
+        groups: groups
+          .slice(0, 10)
+          .map((group) => text(group, 40))
+          .filter(Boolean),
+      },
+    ];
+  });
+
+  const have = new Set<string>();
+  for (let from = 0; ; from += 1000) {
+    const { data, error } = await supabase
+      .from("people")
+      .select("name,country,line1,postal_code")
+      .order("id")
+      .range(from, from + 999);
+    if (error) return fail(error.message);
+    for (const person of data) have.add(personKey(person));
+    if (data.length < 1000) break;
+  }
+  const fresh = rows.filter(({ person }) => {
+    const key = personKey(person);
+    return have.has(key) ? false : Boolean(have.add(key));
+  });
+  const skipped = input.length - fresh.length;
+  if (fresh.length === 0) return done({ added: 0, skipped });
+
+  const { error } = await supabase
+    .from("people")
+    .insert(fresh.map(({ person }) => person));
+  if (error) return fail(error.message);
+
+  const groupIds = new Map<string, string | null>();
+  const links: { person_id: string; group_id: string }[] = [];
+  for (const { person, groups } of fresh) {
+    for (const name of groups) {
+      const key = name.toLowerCase();
+      if (!groupIds.has(key)) {
+        groupIds.set(key, await ensureGroup(supabase, name));
+      }
+      const group_id = groupIds.get(key);
+      if (group_id) links.push({ person_id: person.id, group_id });
+    }
+  }
+  if (links.length) {
+    const linked = await supabase
+      .from("person_groups")
+      .upsert(links, { ignoreDuplicates: true });
+    if (linked.error) {
+      refresh();
+      return fail(
+        `The people were added, but not their groups: ${linked.error.message}`,
+      );
+    }
+  }
+
+  refresh();
+  return done({ added: fresh.length, skipped });
+}
+
 /** Every id that matches the current filters, across all pages. */
 export async function selectAllIds(
   filters: Filters,
@@ -237,6 +352,7 @@ export async function selectAllIds(
     country: String(filters?.country ?? ""),
     group: String(filters?.group ?? ""),
     sent: String(filters?.sent ?? ""),
+    year: String(filters?.year ?? ""),
   });
   try {
     return done(await listIds(supabase, safe));
@@ -275,9 +391,13 @@ export async function saveSettings(input: Settings): Promise<Result> {
     .slice(0, 5)
     .join("\n")
     .slice(0, 400);
-  const { error } = await supabase
-    .from("settings")
-    .upsert({ from_country, envelope_style, return_address });
+  const { error } = await supabase.from("settings").upsert({
+    from_country,
+    envelope_style,
+    return_address,
+    envelope_width: cleanSide(input.envelope_width, DEFAULT_SIZE.width),
+    envelope_height: cleanSide(input.envelope_height, DEFAULT_SIZE.height),
+  });
   if (error) return fail(error.message);
   return done(null);
 }

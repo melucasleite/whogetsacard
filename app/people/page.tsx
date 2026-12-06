@@ -32,7 +32,7 @@ async function Book({
   const filters = parseFilters(await searchParams);
   const supabase = await createClient();
   const [summary, list, settings] = await Promise.all([
-    getSummary(supabase),
+    getSummary(supabase, filters.year),
     listPeople(supabase, filters),
     getSettings(supabase),
   ]);

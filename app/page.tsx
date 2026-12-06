@@ -1,6 +1,5 @@
 import Image, { type StaticImageData } from "next/image";
 import Link from "next/link";
-import Candles from "@/components/Candles";
 import Envelope from "@/components/Envelope";
 import { envelopeFonts } from "@/components/fonts";
 import Logo from "@/components/Logo";
@@ -97,7 +96,7 @@ const STEPS: {
 }[] = [
   {
     title: "Type a CEP and the street shows up",
-    body: "A Brazilian CEP fills in the street, the bairro, the city and the state. For any other country, type the street and pick the match.",
+    body: "A Brazilian CEP fills in the street, the bairro, the city and the state. For any other country, type the street and pick the match. If the list already lives in a spreadsheet, import the Excel file instead.",
     shot: addPersonShot,
     alt: "Screenshot of the add-person form: the CEP 22041-001 has filled in Avenida Atlântica, Copacabana, Rio de Janeiro, RJ.",
     narrow: true,
@@ -110,9 +109,9 @@ const STEPS: {
   },
   {
     title: "Print onto the envelopes",
-    body: "One envelope per page, 7¼ by 5¼ inches. Pick Garamond, a script name over a serif address, or a spaced sans. The street and postal code stay in a plain face the mail carrier can read.",
+    body: "One envelope per page: 5¼ × 7¼ inches to start with, or another size from the list, or your own. Pick Garamond, a script name over a serif address, or a spaced sans. The street and postal code stay in a plain face the mail carrier can read.",
     shot: printShot,
-    alt: "Screenshot of the print screen: 14 envelopes, the lettering picker, and an envelope to São Paulo that ends with BRAZIL.",
+    alt: "Screenshot of the print screen: 14 envelopes, the sent-from address, the envelope size and lettering pickers, and an envelope to São Paulo that ends with BRAZIL.",
   },
 ];
 
@@ -249,12 +248,9 @@ export default function Home() {
         </section>
 
         <section className="mx-auto mt-8 mb-9 grid w-full max-w-6xl items-start gap-x-16 gap-y-6 px-5 sm:px-8 lg:mt-28 lg:mb-24 lg:grid-cols-[1fr_1.1fr]">
-          <div>
-            <Candles sent={8} total={8} />
-            <h2 className="mt-5 font-display text-[1.7rem] leading-tight font-semibold tracking-tight text-balance sm:text-4xl">
-              Eight nights is plenty of time to get them in the mail
-            </h2>
-          </div>
+          <h2 className="font-display text-[1.7rem] leading-tight font-semibold tracking-tight text-balance sm:text-4xl">
+            Why I made it
+          </h2>
           <div>
             <p className="text-lg leading-relaxed text-muted">
               I&apos;m Lucas, and I made Mintedcards for my own holiday cards.

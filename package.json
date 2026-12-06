@@ -10,14 +10,16 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "format": "prettier --write .",
-    "address-data": "node scripts/build-address-data.mjs"
+    "address-data": "node scripts/build-address-data.mjs",
+    "import-template": "node scripts/build-import-template.mjs"
   },
   "dependencies": {
     "@supabase/ssr": "^0.12.7",
     "@supabase/supabase-js": "^2.120.0",
     "next": "16.5.0",
     "react": "19.3.1",
-    "react-dom": "19.3.1"
+    "react-dom": "19.3.1",
+    "read-excel-file": "^9.3.22"
   },
   "devDependencies": {
     "@tailwindcss/turbopack": "4.3.3",
@@ -31,7 +33,8 @@
     "tailwindcss": "4.3.3",
     "typescript": "^5",
     "vite": "^8.4.1",
-    "vitest": "^5.1.2"
+    "vitest": "^5.1.2",
+    "write-excel-file": "^4.1.3"
   },
   "packageManager": "yarn@1.22.22",
   "engines": {
