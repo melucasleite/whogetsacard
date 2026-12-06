@@ -112,7 +112,8 @@ await writeExcelFile([
     sheet: "People",
     data: [headers],
     columns: widths,
-    stickyRowsCount: 1,
+    // No frozen header row: write-excel-file 4.1.3 writes the freeze in the
+    // wrong place in the sheet, and Excel then calls the file corrupted.
   },
   {
     sheet: "How to fill it in",

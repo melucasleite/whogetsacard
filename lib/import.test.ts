@@ -1,4 +1,5 @@
 import { readFile } from "node:fs/promises";
+import { strFromU8, unzipSync } from "fflate";
 import readExcelFile from "read-excel-file/node";
 import { describe, expect, it } from "vitest";
 import {
@@ -184,6 +185,36 @@ describe("the downloadable template", () => {
     expect(sheets[0].data[0]).toEqual(HEADER);
     expect(hasHeader(sheets[0].data)).toBe(true);
     expect(parseSheet(sheets[0].data, "US").people).toEqual([]);
+  });
+
+  // Excel refuses a sheet whose parts are out of the order the file format
+  // sets, even when every other reader shrugs. This is that order.
+  it("has its sheets laid out in the order Excel insists on", async () => {
+    const ORDER = [
+      "sheetPr",
+      "dimension",
+      "sheetViews",
+      "sheetFormatPr",
+      "cols",
+      "sheetData",
+    ];
+    const files = unzipSync(
+      await readFile(
+        new URL("../public/mintedcards-template.xlsx", import.meta.url),
+      ),
+    );
+    const sheets = Object.keys(files).filter((name) =>
+      /^xl\/worksheets\/sheet\d+\.xml$/.test(name),
+    );
+    expect(sheets).toHaveLength(2);
+    for (const name of sheets) {
+      const xml = strFromU8(files[name]);
+      const found = ORDER.filter((tag) => xml.includes(`<${tag}`));
+      const inFile = [...found].sort(
+        (a, b) => xml.indexOf(`<${a}`) - xml.indexOf(`<${b}`),
+      );
+      expect(inFile, name).toEqual(found);
+    }
   });
 
   it("has examples that import cleanly", async () => {
