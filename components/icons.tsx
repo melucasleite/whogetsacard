@@ -71,6 +71,12 @@ export const ArrowUpIcon = (p: IconProps) => (
     <path d="M12 19V5M6 11l6-6 6 6" />
   </Icon>
 );
+export const NoteIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <path d="M5 4h14v10l-6 6H5z" />
+    <path d="M13 20v-6h6M9 9h6" />
+  </Icon>
+);
 export const TagIcon = (p: IconProps) => (
   <Icon {...p}>
     <path d="M4 4h7l9 9-7 7-9-9z" />

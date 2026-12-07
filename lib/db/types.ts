@@ -47,6 +47,7 @@ export type Database = {
           name: string
           name_key: string | null
           neighborhood: string
+          notes: string
           postal_code: string
           region: string
           search: string | null
@@ -64,6 +65,7 @@ export type Database = {
           name: string
           name_key?: never
           neighborhood?: string
+          notes?: string
           postal_code?: string
           region?: string
           search?: never
@@ -80,6 +82,7 @@ export type Database = {
           name?: string
           name_key?: never
           neighborhood?: string
+          notes?: string
           postal_code?: string
           region?: string
           search?: never
@@ -211,6 +214,7 @@ export type Database = {
           name: string | null
           name_key: string | null
           neighborhood: string | null
+          notes: string | null
           postal_code: string | null
           region: string | null
           search: string | null
@@ -231,6 +235,7 @@ export type Database = {
           name?: string | null
           name_key?: string | null
           neighborhood?: string | null
+          notes?: string | null
           postal_code?: string | null
           region?: string | null
           search?: string | null
@@ -250,6 +255,7 @@ export type Database = {
           name?: string | null
           name_key?: string | null
           neighborhood?: string | null
+          notes?: string | null
           postal_code?: string | null
           region?: string | null
           search?: string | null
@@ -319,6 +325,7 @@ export type Database = {
           name: string | null
           name_key: string | null
           neighborhood: string | null
+          notes: string | null
           postal_code: string | null
           region: string | null
           search: string | null
@@ -380,6 +387,7 @@ export type Database = {
           name: string | null
           name_key: string | null
           neighborhood: string | null
+          notes: string | null
           postal_code: string | null
           region: string | null
           search: string | null

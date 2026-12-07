@@ -10,7 +10,12 @@ import {
 } from "@/lib/address/format";
 import { lookupPostalCode, type AddressPatch } from "@/lib/address/lookup";
 import { COUNTRIES, formSpec, type FormSpec } from "@/lib/address/rules";
-import type { Group, Person, Settings } from "@/lib/people";
+import {
+  NOTES_MAX,
+  type Group,
+  type Person,
+  type Settings,
+} from "@/lib/people";
 import AddressSearch from "./AddressSearch";
 import { deletePeople, savePerson } from "./actions";
 
@@ -91,6 +96,7 @@ export default function PersonDialog({
   const [groupIds, setGroupIds] = useState<string[]>(person?.groupIds ?? []);
   const [newGroups, setNewGroups] = useState<string[]>([]);
   const [groupDraft, setGroupDraft] = useState("");
+  const [notes, setNotes] = useState(person?.notes ?? "");
   const [sent, setSent] = useState(person?.sent ?? false);
   const [busy, setBusy] = useState<"" | "save" | "delete">("");
   const [error, setError] = useState("");
@@ -196,6 +202,7 @@ export default function PersonDialog({
         ...draft,
         id: person?.id,
         groupIds,
+        notes,
         newGroups: pendingGroup ? [...newGroups, pendingGroup] : newGroups,
         sent,
         year: season,
@@ -355,6 +362,21 @@ export default function PersonDialog({
               />
             </div>
           </fieldset>
+
+          <label className="flex flex-col gap-1.5 text-sm font-medium">
+            Notes (optional)
+            <textarea
+              rows={2}
+              maxLength={NOTES_MAX}
+              placeholder="Include the family photo. Mention the new baby."
+              value={notes}
+              onChange={(e) => setNotes(e.target.value)}
+              className="field h-auto min-h-18 resize-y py-2.5 leading-snug"
+            />
+            <span className="text-xs font-normal text-muted">
+              A reminder for you. It never prints on the envelope.
+            </span>
+          </label>
 
           <label className="flex items-center gap-2.5 text-sm font-medium">
             <input

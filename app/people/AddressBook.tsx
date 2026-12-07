@@ -13,6 +13,7 @@ import { envelopeFonts } from "@/components/fonts";
 import {
   ArrowUpIcon,
   CheckIcon,
+  NoteIcon,
   PencilIcon,
   PlusIcon,
   PrinterIcon,
@@ -602,12 +603,13 @@ export default function AddressBook({
                         </div>
                       ) : null}
                     </div>
-                    <p
+                    <div
                       role="cell"
                       className="col-span-2 col-start-2 row-start-2 mt-1 min-w-0 text-sm leading-snug md:col-span-1 md:col-start-3 md:row-start-1 md:mt-0"
                     >
-                      {formatOneLine(person) || "No address yet"}
-                    </p>
+                      <p>{formatOneLine(person) || "No address yet"}</p>
+                      {person.notes ? <Note text={person.notes} /> : null}
+                    </div>
                     {/* Its own column on a wide screen, its own line on a phone.
                         The widths are fixed so the columns line up row to row. */}
                     <p
@@ -781,6 +783,30 @@ function Stat({
       <div className="text-sm font-medium text-muted">{label}</div>
       <div className="mt-2">{children}</div>
     </div>
+  );
+}
+
+/** A person's note: one line until it is clicked, then all of it. */
+function Note({ text }: { text: string }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <button
+      type="button"
+      aria-expanded={open}
+      title={open ? undefined : text}
+      onClick={() => setOpen(!open)}
+      className="mt-1 flex w-fit max-w-full items-start gap-1.5 rounded-md text-left text-muted transition-colors hover:text-ink"
+    >
+      <NoteIcon size={14} className="mt-[3px] shrink-0 text-gold" />
+      <span className="sr-only">Note: </span>
+      <span
+        className={
+          open ? "min-w-0 wrap-anywhere whitespace-pre-line" : "truncate"
+        }
+      >
+        {text}
+      </span>
+    </button>
   );
 }
 

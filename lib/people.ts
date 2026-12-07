@@ -6,12 +6,16 @@ import { UUID } from "@/lib/projects";
 
 export const PAGE_SIZE = 25;
 
+export const NOTES_MAX = 500;
+
 /** sessionStorage key: the address book leaves the ids to print here. */
 export const PRINT_KEY = "whogetsacard:print";
 
 export type Person = Address & {
   id: string;
   groupIds: string[];
+  /** A reminder for whoever sends the card. It never goes on the envelope. */
+  notes: string;
   /** The card for the year on screen has gone out. */
   sent: boolean;
 };
@@ -113,7 +117,7 @@ type Client = SupabaseClient<Database>;
 type ListRow = Database["public"]["Views"]["people_list"]["Row"];
 
 const COLUMNS =
-  "id,name,country,line1,line2,neighborhood,city,region,postal_code,group_ids,sent,sent_seasons";
+  "id,name,country,line1,line2,neighborhood,city,region,postal_code,notes,group_ids,sent,sent_seasons";
 
 /** `season` picks the year `sent` is about. Without it, this year. */
 export function toPerson(row: Partial<ListRow>, season?: number): Person {
@@ -128,6 +132,7 @@ export function toPerson(row: Partial<ListRow>, season?: number): Person {
     region: row.region ?? "",
     postal_code: row.postal_code ?? "",
     groupIds: row.group_ids ?? [],
+    notes: row.notes ?? "",
     sent: season
       ? (row.sent_seasons ?? []).includes(season)
       : (row.sent ?? false),

@@ -6,6 +6,7 @@ import { COUNTRIES } from "@/lib/address/rules";
 import { DEFAULT_SIZE, cleanSide } from "@/lib/envelopes";
 import { personKey } from "@/lib/import";
 import {
+  NOTES_MAX,
   getSettings,
   listIds,
   parseFilters,
@@ -52,6 +53,16 @@ const text = (value: unknown, max: number) =>
     .trim()
     .slice(0, max);
 
+/** Free text that keeps its line breaks, without blank lines piling up. */
+const multiline = (value: unknown, max: number) =>
+  String(value ?? "")
+    .split(/\r?\n/)
+    .map((line) => line.replace(/\s+/g, " ").trim())
+    .join("\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim()
+    .slice(0, max);
+
 const uuids = (values: unknown): string[] =>
   Array.isArray(values)
     ? [...new Set(values.filter((v): v is string => UUID.test(String(v))))]
@@ -86,6 +97,7 @@ async function ensureGroup(supabase: Supabase, project: string, name: string) {
 export type PersonInput = Address & {
   id?: string;
   groupIds: string[];
+  notes: string;
   /** Names of groups to create and put this person in. */
   newGroups: string[];
   sent: boolean;
@@ -111,6 +123,7 @@ export async function savePerson(
     city: text(input.city, 120),
     region: text(input.region, 120),
     postal_code: normalizePostal(country, text(input.postal_code, 20)),
+    notes: multiline(input.notes, NOTES_MAX),
   };
   if (!row.name) return fail("Add the name that goes on the envelope.");
   if (!COUNTRY_CODES.has(country)) return fail("Pick a country.");
