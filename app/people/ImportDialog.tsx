@@ -44,8 +44,10 @@ function readError(error: unknown): string {
 
 export default function ImportDialog({
   defaultCountry,
+  project,
   onClose,
 }: {
+  project?: string;
   /** The country a row gets when its Country cell is empty. */
   defaultCountry: string;
   onClose: () => void;
@@ -84,7 +86,7 @@ export default function ImportDialog({
     for (let from = 0; from < parsed.people.length; from += BATCH) {
       setStep({ kind: "importing", file, parsed, sent: from });
       const batch = parsed.people.slice(from, from + BATCH);
-      const result = await importPeople(batch);
+      const result = await importPeople(batch, project);
       if (!result.ok) {
         return setStep({ kind: "done", added, skipped, error: result.error });
       }

@@ -66,12 +66,16 @@ const postalKey = (a: Address) =>
 
 export default function PersonDialog({
   person,
+  project,
+  onInvite,
   groups,
   settings,
   season,
   defaultCountry,
   onClose,
 }: {
+  project?: string;
+  onInvite?: (person: Person) => void;
   /** The person to edit, or null to add someone. */
   person: Person | null;
   groups: Group[];
@@ -187,14 +191,17 @@ export default function PersonDialog({
     setBusy("save");
     setError("");
     const pendingGroup = groupDraft.replace(/\s+/g, " ").trim();
-    const result = await savePerson({
-      ...draft,
-      id: person?.id,
-      groupIds,
-      newGroups: pendingGroup ? [...newGroups, pendingGroup] : newGroups,
-      sent,
-      year: season,
-    });
+    const result = await savePerson(
+      {
+        ...draft,
+        id: person?.id,
+        groupIds,
+        newGroups: pendingGroup ? [...newGroups, pendingGroup] : newGroups,
+        sent,
+        year: season,
+      },
+      project,
+    );
     if (!result.ok) {
       setError(result.error);
       setBusy("");
@@ -211,7 +218,7 @@ export default function PersonDialog({
     if (!window.confirm(`Remove ${person.name} from your address book?`))
       return;
     setBusy("delete");
-    const result = await deletePeople([person.id]);
+    const result = await deletePeople([person.id], project);
     if (!result.ok) {
       setError(result.error);
       setBusy("");
@@ -395,6 +402,16 @@ export default function PersonDialog({
           >
             Cancel
           </button>
+          {person && onInvite ? (
+            <button
+              type="button"
+              onClick={() => onInvite(person)}
+              disabled={busy !== ""}
+              className="btn btn-quiet"
+            >
+              Request updated address
+            </button>
+          ) : null}
           {person ? (
             <button
               type="button"

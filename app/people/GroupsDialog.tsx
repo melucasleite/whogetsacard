@@ -8,8 +8,10 @@ import { addToGroup, deleteGroup, renameGroup, type Result } from "./actions";
 
 export default function GroupsDialog({
   groups,
+  project,
   onClose,
 }: {
+  project?: string;
   groups: Group[];
   onClose: () => void;
 }) {
@@ -40,7 +42,7 @@ export default function GroupsDialog({
               onBlur={(e) => {
                 const next = e.target.value.trim();
                 if (next && next !== group.name) {
-                  run(() => renameGroup(group.id, next));
+                  run(() => renameGroup(group.id, next, project));
                 } else {
                   e.target.value = group.name;
                 }
@@ -63,7 +65,7 @@ export default function GroupsDialog({
                     `Delete the group ${group.name}? The people in it stay in your address book.`,
                   )
                 ) {
-                  run(() => deleteGroup(group.id));
+                  run(() => deleteGroup(group.id, project));
                 }
               }}
               className="grid size-9 shrink-0 place-items-center rounded-full text-muted transition-colors hover:bg-bad/8 hover:text-bad"
@@ -77,7 +79,7 @@ export default function GroupsDialog({
         onSubmit={(e) => {
           e.preventDefault();
           if (!name.trim()) return;
-          run(() => addToGroup([], { name }));
+          run(() => addToGroup([], { name }, project));
           setName("");
         }}
         className="mt-4 flex gap-2"

@@ -25,11 +25,17 @@ function friendly(message: string): string {
   return message;
 }
 
-export default function LoginForm() {
+export default function LoginForm({
+  teamInvite = false,
+}: {
+  teamInvite?: boolean;
+}) {
   const router = useRouter();
   // The landing page links here with ?new=1 for people without an account.
   const isNew = useSearchParams().has("new");
-  const [mode, setMode] = useState<Mode>(isNew ? "signup" : "signin");
+  const [mode, setMode] = useState<Mode>(
+    isNew || teamInvite ? "signup" : "signin",
+  );
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
@@ -57,7 +63,7 @@ export default function LoginForm() {
       setBusy(false);
       return;
     }
-    router.replace("/people");
+    if (!teamInvite) router.replace("/people");
     router.refresh();
   }
 
@@ -65,9 +71,11 @@ export default function LoginForm() {
 
   return (
     <form onSubmit={submit} className="flex flex-col gap-4">
-      <h1 className="font-display text-2xl font-semibold tracking-tight">
-        {copy.title}
-      </h1>
+      {teamInvite ? null : (
+        <h1 className="font-display text-2xl font-semibold tracking-tight">
+          {copy.title}
+        </h1>
+      )}
       <label className="flex flex-col gap-1.5 text-sm font-medium">
         Email
         <input

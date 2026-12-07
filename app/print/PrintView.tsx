@@ -26,6 +26,7 @@ import {
   type Person,
   type Settings,
 } from "@/lib/people";
+import { projectPath } from "@/lib/projects";
 import { markSent, peopleForPrint, saveSettings } from "../people/actions";
 
 type State =
@@ -34,7 +35,7 @@ type State =
   | { kind: "error"; message: string }
   | { kind: "ready"; people: Person[] };
 
-export default function PrintView() {
+export default function PrintView({ project }: { project?: string }) {
   const [state, setState] = useState<State>({ kind: "loading" });
   const [settings, setSettings] = useState<Settings>(DEFAULT_SETTINGS);
   const [printed, setPrinted] = useState(false);
@@ -55,7 +56,7 @@ export default function PrintView() {
       const { ids } = saved;
       if (!Array.isArray(ids) || ids.length === 0) return { kind: "empty" };
       if (!cancelled) setYear(parseYear(saved.year));
-      const result = await peopleForPrint(ids);
+      const result = await peopleForPrint(ids, project);
       if (!result.ok) return { kind: "error", message: result.error };
       if (!cancelled) setSettings(result.data.settings);
       return result.data.people.length
@@ -68,7 +69,7 @@ export default function PrintView() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [project]);
 
   // Open the print dialog as soon as the envelopes and their fonts are ready.
   useEffect(() => {
@@ -94,7 +95,7 @@ export default function PrintView() {
     const next = { ...settings, ...patch };
     setSettings(next);
     clearTimeout(saveTimer.current);
-    saveTimer.current = setTimeout(() => saveSettings(next), 600);
+    saveTimer.current = setTimeout(() => saveSettings(next, project), 600);
   }
 
   if (state.kind !== "ready") {
@@ -114,7 +115,7 @@ export default function PrintView() {
                 ? "Tick the people you want in your address book, then press Print envelopes."
                 : state.message}
             </p>
-            <Link href="/people" className="btn btn-primary mt-7">
+            <Link href={projectPath(project)} className="btn btn-primary mt-7">
               Back to the address book
             </Link>
           </>
@@ -137,6 +138,7 @@ export default function PrintView() {
       people.map((p) => p.id),
       true,
       year || undefined,
+      project,
     );
     setMarked(result.ok ? "done" : "");
   }
@@ -148,7 +150,7 @@ export default function PrintView() {
 
       <aside className="no-print flex flex-col gap-5 lg:sticky lg:top-6 lg:self-start">
         <Link
-          href="/people"
+          href={projectPath(project)}
           className="inline-flex items-center gap-2 text-sm font-medium text-muted transition-colors hover:text-ink"
         >
           <ArrowLeftIcon size={16} />

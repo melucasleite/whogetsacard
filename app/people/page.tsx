@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { redirect } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { Suspense } from "react";
 import Logo from "@/components/Logo";
 import {
@@ -8,8 +8,10 @@ import {
   listPeople,
   parseFilters,
 } from "@/lib/people";
+import { UUID } from "@/lib/projects";
 import { createClient, getUser } from "@/lib/supabase/server";
 import AddressBook from "./AddressBook";
+import ProjectAdmin from "./ProjectAdmin";
 
 export const metadata: Metadata = {
   title: "Address book",
@@ -32,17 +34,51 @@ async function Book({
   const user = await getUser();
   if (!user) redirect("/login");
 
-  const filters = parseFilters(await searchParams);
+  const params = await searchParams;
+  const requested = params.project;
+  if (
+    requested !== undefined &&
+    (typeof requested !== "string" || !UUID.test(requested))
+  )
+    notFound();
+  const project =
+    requested?.toLowerCase() === user.id ? undefined : requested?.toLowerCase();
   const supabase = await createClient();
+  const { data: projects, error } = await supabase.rpc("shared_projects");
+  if (error) throw new Error("Couldn’t load your projects.");
+  if (project && !projects.some(({ id }) => id === project)) notFound();
+
+  const filters = parseFilters(params);
+  if (!project && (params.tab === "users" || params.tab === "invites")) {
+    return (
+      <ProjectAdmin
+        supabase={supabase}
+        owner={user}
+        projects={projects}
+        tab={params.tab}
+        page={Math.min(filters.page, 100000)}
+        kind={
+          params.type === "address" || params.type === "team"
+            ? params.type
+            : undefined
+        }
+      />
+    );
+  }
+
+  const projectId = project ?? user.id;
   const [summary, list, settings] = await Promise.all([
-    getSummary(supabase, filters.year),
-    listPeople(supabase, filters),
-    getSettings(supabase),
+    getSummary(supabase, projectId, filters.year),
+    listPeople(supabase, projectId, filters),
+    getSettings(supabase, projectId),
   ]);
 
   return (
     <AddressBook
+      key={projectId}
       email={user.email}
+      project={project}
+      projects={projects}
       summary={summary}
       people={list.people}
       total={list.total}

@@ -187,8 +187,7 @@ export default function Home() {
                 Start your address book
               </Link>
               <p className="max-w-64 text-sm leading-snug text-muted">
-                Free, and private: the database only answers for your own
-                account.
+                Free and private. Share your address book by invitation.
               </p>
             </div>
           </div>

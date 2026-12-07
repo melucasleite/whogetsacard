@@ -35,6 +35,9 @@ import {
   type SortKey,
   type Summary,
 } from "@/lib/people";
+import { projectPath } from "@/lib/projects";
+import ProjectNavigation, { type ProjectChoice } from "./ProjectNavigation";
+import InviteDialog from "./InviteDialog";
 import GroupsDialog from "./GroupsDialog";
 import ImportDialog from "./ImportDialog";
 import PersonDialog from "./PersonDialog";
@@ -49,6 +52,7 @@ import {
 
 type Dialog =
   | { kind: "person"; person: Person | null }
+  | { kind: "invite"; person?: Person }
   | { kind: "groups" }
   | { kind: "settings" }
   | { kind: "import" };
@@ -63,6 +67,8 @@ const plural = (n: number, one: string, many = `${one}s`) =>
 
 export default function AddressBook({
   email,
+  project,
+  projects,
   summary,
   people,
   total,
@@ -70,6 +76,8 @@ export default function AddressBook({
   settings,
 }: {
   email: string | null;
+  project?: string;
+  projects: ProjectChoice[];
   summary: Summary;
   people: Person[];
   total: number;
@@ -105,7 +113,9 @@ export default function AddressBook({
     latest.current = next;
     startTransition(() => {
       setView(next);
-      router.replace(`/people${filtersToQuery(next)}`, { scroll: false });
+      router.replace(`/people${filtersToQuery(next, project)}`, {
+        scroll: false,
+      });
     });
   }
 
@@ -127,7 +137,11 @@ export default function AddressBook({
 
   const groupNames = new Map(summary.groups.map((g) => [g.id, g.name]));
   const filtering = Boolean(
-    filters.q || filters.country || filters.group || filters.sent,
+    filters.q ||
+    filters.country ||
+    filters.group ||
+    filters.missingAddress ||
+    filters.sent,
   );
   const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
   const first = (filters.page - 1) * PAGE_SIZE + 1;
@@ -158,7 +172,7 @@ export default function AddressBook({
     startTransition(async () => {
       setNotice("");
       setInfo("");
-      const result = await selectAllIds(filters);
+      const result = await selectAllIds(filters, project);
       if (!result.ok) return setNotice(result.error);
       setSelected((current) => new Set([...current, ...result.data]));
     });
@@ -170,7 +184,7 @@ export default function AddressBook({
     startTransition(async () => {
       setNotice("");
       setInfo("");
-      const result = await selectAllIds({ ...filters, sent: "no" });
+      const result = await selectAllIds({ ...filters, sent: "no" }, project);
       if (!result.ok) return setNotice(result.error);
       setSelected(new Set(result.data));
       if (result.data.length === 0) {
@@ -184,7 +198,7 @@ export default function AddressBook({
   function setSent(ids: Set<string>, sent: boolean) {
     startTransition(async () => {
       setOptimisticSent({ ids, sent });
-      await run(markSent([...ids], sent, season));
+      await run(markSent([...ids], sent, season, project));
     });
   }
 
@@ -192,7 +206,8 @@ export default function AddressBook({
     const count = plural(selected.size, "person", "people");
     if (!window.confirm(`Remove ${count} from your address book?`)) return;
     startTransition(async () => {
-      if (await run(deletePeople([...selected]))) setSelected(new Set());
+      if (await run(deletePeople([...selected], project)))
+        setSelected(new Set());
     });
   }
 
@@ -201,7 +216,7 @@ export default function AddressBook({
       PRINT_KEY,
       JSON.stringify({ ids: [...selected], year: season }),
     );
-    router.push("/print");
+    router.push(project ? `/print?project=${project}` : "/print");
   }
 
   function openPerson(person: Person | null) {
@@ -211,7 +226,7 @@ export default function AddressBook({
   return (
     <>
       <header className="flex h-16 items-center justify-between gap-4">
-        <Link href="/people" aria-label="Address book">
+        <Link href={projectPath(project)} aria-label="Address book home">
           <Logo />
         </Link>
         <form
@@ -246,6 +261,7 @@ export default function AddressBook({
           </button>
         </form>
       </header>
+      <ProjectNavigation project={project} projects={projects} />
 
       <section
         aria-label="This season"
@@ -364,6 +380,17 @@ export default function AddressBook({
             <option value="manage">Edit groups…</option>
           </select>
           <select
+            aria-label="Address status"
+            value={view.missingAddress ? "missing" : ""}
+            onChange={(e) =>
+              go({ missingAddress: e.target.value === "missing" })
+            }
+            className="field w-auto"
+          >
+            <option value="">All addresses</option>
+            <option value="missing">Missing address</option>
+          </select>
+          <select
             aria-label="Card status"
             value={view.sent}
             onChange={(e) => go({ sent: e.target.value as Filters["sent"] })}
@@ -385,6 +412,15 @@ export default function AddressBook({
               </option>
             ))}
           </select>
+          {!project ? (
+            <button
+              type="button"
+              onClick={() => setDialog({ kind: "invite" })}
+              className="btn btn-quiet"
+            >
+              Collect an address
+            </button>
+          ) : null}
           <button
             type="button"
             onClick={() => openPerson(null)}
@@ -465,7 +501,13 @@ export default function AddressBook({
                   type="button"
                   onClick={() => {
                     setQ("");
-                    go({ q: "", country: "", group: "", sent: "" });
+                    go({
+                      q: "",
+                      country: "",
+                      group: "",
+                      missingAddress: false,
+                      sent: "",
+                    });
                   }}
                   className="ml-auto text-muted underline-offset-4 hover:text-ink hover:underline"
                 >
@@ -555,7 +597,9 @@ export default function AddressBook({
           </div>
         )}
 
-        {pages > 1 ? <Pagination filters={filters} pages={pages} /> : null}
+        {pages > 1 ? (
+          <Pagination filters={filters} pages={pages} project={project} />
+        ) : null}
       </section>
 
       {selected.size > 0 ? (
@@ -583,7 +627,7 @@ export default function AddressBook({
               groups={summary.groups}
               onPick={(group) =>
                 startTransition(async () => {
-                  await run(addToGroup([...selected], group));
+                  await run(addToGroup([...selected], group, project));
                 })
               }
             />
@@ -601,6 +645,12 @@ export default function AddressBook({
           <PersonDialog
             key={dialog.person?.id ?? "new"}
             person={dialog.person}
+            project={project}
+            onInvite={
+              !project && dialog.person
+                ? (person) => setDialog({ kind: "invite", person })
+                : undefined
+            }
             groups={summary.groups}
             settings={settings}
             season={season}
@@ -609,18 +659,37 @@ export default function AddressBook({
           />
         </div>
       ) : null}
+      {dialog?.kind === "invite" ? (
+        <InviteDialog
+          kind="address"
+          recipient={dialog.person}
+          defaultCountry={
+            dialog.person?.country ?? lastCountry() ?? settings.from_country
+          }
+          onClose={() => setDialog(null)}
+        />
+      ) : null}
       {dialog?.kind === "groups" ? (
-        <GroupsDialog groups={summary.groups} onClose={() => setDialog(null)} />
+        <GroupsDialog
+          project={project}
+          groups={summary.groups}
+          onClose={() => setDialog(null)}
+        />
       ) : null}
       {dialog?.kind === "import" ? (
         <ImportDialog
+          project={project}
           defaultCountry={settings.from_country}
           onClose={() => setDialog(null)}
         />
       ) : null}
       {dialog?.kind === "settings" ? (
         <div className={envelopeFonts}>
-          <SettingsDialog settings={settings} onClose={() => setDialog(null)} />
+          <SettingsDialog
+            project={project}
+            settings={settings}
+            onClose={() => setDialog(null)}
+          />
         </div>
       ) : null}
     </>
@@ -723,9 +792,17 @@ function GroupMenu({
   );
 }
 
-function Pagination({ filters, pages }: { filters: Filters; pages: number }) {
+function Pagination({
+  filters,
+  pages,
+  project,
+}: {
+  filters: Filters;
+  pages: number;
+  project?: string;
+}) {
   const href = (page: number) =>
-    `/people${filtersToQuery({ ...filters, page })}`;
+    `/people${filtersToQuery({ ...filters, page }, project)}`;
   const { page } = filters;
   // Always the first and last page, plus the two around the current one.
   const shown = [...new Set([1, page - 1, page, page + 1, pages])]

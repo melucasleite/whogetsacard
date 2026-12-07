@@ -1,4 +1,7 @@
 import type { Metadata } from "next";
+import { Suspense } from "react";
+import { notFound } from "next/navigation";
+import { UUID } from "@/lib/projects";
 import { envelopeFonts } from "@/components/fonts";
 import PrintView from "./PrintView";
 
@@ -7,10 +10,24 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
 };
 
-export default function PrintPage() {
+export default function PrintPage({ searchParams }: PageProps<"/print">) {
   return (
     <main className={`flex-1 ${envelopeFonts}`}>
-      <PrintView />
+      <Suspense fallback={null}>
+        <PrintProject searchParams={searchParams} />
+      </Suspense>
     </main>
   );
+}
+
+async function PrintProject({
+  searchParams,
+}: Pick<PageProps<"/print">, "searchParams">) {
+  const { project } = await searchParams;
+  if (
+    project !== undefined &&
+    (typeof project !== "string" || !UUID.test(project))
+  )
+    notFound();
+  return <PrintView key={project ?? "personal"} project={project} />;
 }

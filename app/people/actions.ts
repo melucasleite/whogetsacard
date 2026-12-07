@@ -15,6 +15,7 @@ import {
   type Person,
   type Settings,
 } from "@/lib/people";
+import { UUID } from "@/lib/projects";
 import { createClient } from "@/lib/supabase/server";
 
 // Every action runs as the signed-in user: the Supabase client carries their
@@ -24,17 +25,25 @@ import { createClient } from "@/lib/supabase/server";
 export type Result<T = null> =
   { ok: true; data: T } | { ok: false; error: string };
 
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const COUNTRY_CODES = new Set(COUNTRIES.map(([code]) => code));
-const SIGNED_OUT = "You are signed out. Sign in again to keep going.";
 
 const fail = (error: string): Result<never> => ({ ok: false, error });
 const done = <T>(data: T): Result<T> => ({ ok: true, data });
 
-async function session() {
+async function session(requested?: string) {
   const supabase = await createClient();
   const { data } = await supabase.auth.getClaims();
-  return { supabase, signedIn: Boolean(data?.claims?.sub) };
+  const user = data?.claims?.sub;
+  if (!user)
+    return { error: "You are signed out. Sign in again to keep going." };
+
+  const project = requested ?? user;
+  if (project === user) return { supabase, project };
+  if (typeof project === "string" && UUID.test(project)) {
+    const access = await supabase.rpc("can_access_project", { project });
+    if (access.data) return { supabase, project };
+  }
+  return { error: "You do not have access to that address book." };
 }
 
 const text = (value: unknown, max: number) =>
@@ -57,17 +66,18 @@ const season = (year: unknown) => {
 type Supabase = Awaited<ReturnType<typeof createClient>>;
 
 /** The id of the group with this name, creating it when it is new. */
-async function ensureGroup(supabase: Supabase, name: string) {
+async function ensureGroup(supabase: Supabase, project: string, name: string) {
   const escaped = name.replace(/[\\%_]/g, (ch) => `\\${ch}`);
   const existing = await supabase
     .from("groups")
     .select("id")
+    .eq("user_id", project)
     .ilike("name", escaped)
     .maybeSingle();
   if (existing.data) return existing.data.id;
   const created = await supabase
     .from("groups")
-    .insert({ name })
+    .insert({ name, user_id: project })
     .select("id")
     .single();
   return created.data?.id ?? null;
@@ -83,9 +93,13 @@ export type PersonInput = Address & {
   year?: number;
 };
 
-export async function savePerson(input: PersonInput): Promise<Result<string>> {
-  const { supabase, signedIn } = await session();
-  if (!signedIn) return fail(SIGNED_OUT);
+export async function savePerson(
+  input: PersonInput,
+  requested?: string,
+): Promise<Result<string>> {
+  const access = await session(requested);
+  if (access.error !== undefined) return fail(access.error);
+  const { supabase, project } = access;
 
   const country = text(input.country, 2).toUpperCase();
   const row = {
@@ -107,6 +121,7 @@ export async function savePerson(input: PersonInput): Promise<Result<string>> {
     const { data, error } = await supabase
       .from("people")
       .update(row)
+      .eq("user_id", project)
       .eq("id", id)
       .select("id")
       .maybeSingle();
@@ -115,7 +130,7 @@ export async function savePerson(input: PersonInput): Promise<Result<string>> {
   } else {
     const { data, error } = await supabase
       .from("people")
-      .insert(row)
+      .insert({ ...row, user_id: project })
       .select("id")
       .single();
     if (error) return fail(error.message);
@@ -126,12 +141,13 @@ export async function savePerson(input: PersonInput): Promise<Result<string>> {
   for (const raw of (input.newGroups ?? []).slice(0, 10)) {
     const name = text(raw, 40);
     if (!name) continue;
-    const groupId = await ensureGroup(supabase, name);
+    const groupId = await ensureGroup(supabase, project, name);
     if (groupId) groupIds.add(groupId);
   }
   const current = await supabase
     .from("person_groups")
     .select("group_id")
+    .eq("user_id", project)
     .eq("person_id", id);
   const had = new Set((current.data ?? []).map((r) => r.group_id));
   const removed = [...had].filter((g) => !groupIds.has(g));
@@ -140,17 +156,23 @@ export async function savePerson(input: PersonInput): Promise<Result<string>> {
     await supabase
       .from("person_groups")
       .delete()
+      .eq("user_id", project)
       .eq("person_id", id)
       .in("group_id", removed);
   }
   if (added.length) {
-    const { error } = await supabase
-      .from("person_groups")
-      .insert(added.map((group_id) => ({ person_id: id!, group_id })));
+    const { error } = await supabase.from("person_groups").insert(
+      added.map((group_id) => ({
+        person_id: id!,
+        group_id,
+        user_id: project,
+      })),
+    );
     if (error) return fail(error.message);
   }
 
-  const { error } = await supabase.rpc("mark_sent", {
+  const { error } = await supabase.rpc("project_mark_sent", {
+    project,
     ids: [id],
     sent: Boolean(input.sent),
     ...season(input.year),
@@ -161,10 +183,17 @@ export async function savePerson(input: PersonInput): Promise<Result<string>> {
   return done(id);
 }
 
-export async function deletePeople(ids: string[]): Promise<Result> {
-  const { supabase, signedIn } = await session();
-  if (!signedIn) return fail(SIGNED_OUT);
-  const { error } = await supabase.rpc("delete_people", { ids: uuids(ids) });
+export async function deletePeople(
+  ids: string[],
+  requested?: string,
+): Promise<Result> {
+  const access = await session(requested);
+  if (access.error !== undefined) return fail(access.error);
+  const { supabase, project } = access;
+  const { error } = await supabase.rpc("project_delete_people", {
+    project,
+    ids: uuids(ids),
+  });
   if (error) return fail(error.message);
   refresh();
   return done(null);
@@ -175,10 +204,13 @@ export async function markSent(
   ids: string[],
   sent: boolean,
   year?: number,
+  requested?: string,
 ): Promise<Result> {
-  const { supabase, signedIn } = await session();
-  if (!signedIn) return fail(SIGNED_OUT);
-  const { error } = await supabase.rpc("mark_sent", {
+  const access = await session(requested);
+  if (access.error !== undefined) return fail(access.error);
+  const { supabase, project } = access;
+  const { error } = await supabase.rpc("project_mark_sent", {
+    project,
     ids: uuids(ids),
     sent: Boolean(sent),
     ...season(year),
@@ -192,19 +224,22 @@ export async function markSent(
 export async function addToGroup(
   ids: string[],
   group: { id: string } | { name: string },
+  requested?: string,
 ): Promise<Result> {
-  const { supabase, signedIn } = await session();
-  if (!signedIn) return fail(SIGNED_OUT);
+  const access = await session(requested);
+  if (access.error !== undefined) return fail(access.error);
+  const { supabase, project } = access;
   let target: string | null = null;
   if ("id" in group) {
     target = UUID.test(group.id) ? group.id : null;
   } else {
     const name = text(group.name, 40);
     if (!name) return fail("Give the group a name.");
-    target = await ensureGroup(supabase, name);
+    target = await ensureGroup(supabase, project, name);
   }
   if (!target) return fail("That group no longer exists.");
-  const { error } = await supabase.rpc("add_to_group", {
+  const { error } = await supabase.rpc("project_add_to_group", {
+    project,
     ids: uuids(ids),
     target,
   });
@@ -213,14 +248,20 @@ export async function addToGroup(
   return done(null);
 }
 
-export async function renameGroup(id: string, name: string): Promise<Result> {
-  const { supabase, signedIn } = await session();
-  if (!signedIn) return fail(SIGNED_OUT);
+export async function renameGroup(
+  id: string,
+  name: string,
+  requested?: string,
+): Promise<Result> {
+  const access = await session(requested);
+  if (access.error !== undefined) return fail(access.error);
+  const { supabase, project } = access;
   const clean = text(name, 40);
   if (!clean || !UUID.test(id)) return fail("Give the group a name.");
   const { error } = await supabase
     .from("groups")
     .update({ name: clean })
+    .eq("user_id", project)
     .eq("id", id);
   if (error) {
     return fail(
@@ -233,11 +274,19 @@ export async function renameGroup(id: string, name: string): Promise<Result> {
   return done(null);
 }
 
-export async function deleteGroup(id: string): Promise<Result> {
-  const { supabase, signedIn } = await session();
-  if (!signedIn) return fail(SIGNED_OUT);
+export async function deleteGroup(
+  id: string,
+  requested?: string,
+): Promise<Result> {
+  const access = await session(requested);
+  if (access.error !== undefined) return fail(access.error);
+  const { supabase, project } = access;
   if (!UUID.test(id)) return done(null);
-  const { error } = await supabase.from("groups").delete().eq("id", id);
+  const { error } = await supabase
+    .from("groups")
+    .delete()
+    .eq("user_id", project)
+    .eq("id", id);
   if (error) return fail(error.message);
   refresh();
   return done(null);
@@ -255,9 +304,11 @@ const IMPORT_BATCH = 500;
  */
 export async function importPeople(
   input: ImportInput[],
+  requested?: string,
 ): Promise<Result<{ added: number; skipped: number }>> {
-  const { supabase, signedIn } = await session();
-  if (!signedIn) return fail(SIGNED_OUT);
+  const access = await session(requested);
+  if (access.error !== undefined) return fail(access.error);
+  const { supabase, project } = access;
   if (!Array.isArray(input) || input.length > IMPORT_BATCH) {
     return fail("That is too many people for one batch.");
   }
@@ -272,6 +323,7 @@ export async function importPeople(
       {
         person: {
           id: crypto.randomUUID(),
+          user_id: project,
           name,
           country,
           line1: text(raw.line1, 200),
@@ -294,6 +346,7 @@ export async function importPeople(
     const { data, error } = await supabase
       .from("people")
       .select("name,country,line1,postal_code")
+      .eq("user_id", project)
       .order("id")
       .range(from, from + 999);
     if (error) return fail(error.message);
@@ -313,15 +366,16 @@ export async function importPeople(
   if (error) return fail(error.message);
 
   const groupIds = new Map<string, string | null>();
-  const links: { person_id: string; group_id: string }[] = [];
+  const links: { person_id: string; group_id: string; user_id: string }[] = [];
   for (const { person, groups } of fresh) {
     for (const name of groups) {
       const key = name.toLowerCase();
       if (!groupIds.has(key)) {
-        groupIds.set(key, await ensureGroup(supabase, name));
+        groupIds.set(key, await ensureGroup(supabase, project, name));
       }
       const group_id = groupIds.get(key);
-      if (group_id) links.push({ person_id: person.id, group_id });
+      if (group_id)
+        links.push({ person_id: person.id, group_id, user_id: project });
     }
   }
   if (links.length) {
@@ -343,19 +397,22 @@ export async function importPeople(
 /** Every id that matches the current filters, across all pages. */
 export async function selectAllIds(
   filters: Filters,
+  requested?: string,
 ): Promise<Result<string[]>> {
-  const { supabase, signedIn } = await session();
-  if (!signedIn) return fail(SIGNED_OUT);
+  const access = await session(requested);
+  if (access.error !== undefined) return fail(access.error);
+  const { supabase, project } = access;
   // The filters come from the browser, so parse them again.
   const safe = parseFilters({
     q: String(filters?.q ?? ""),
     country: String(filters?.country ?? ""),
     group: String(filters?.group ?? ""),
+    address: filters?.missingAddress === true ? "missing" : "",
     sent: String(filters?.sent ?? ""),
     year: String(filters?.year ?? ""),
   });
   try {
-    return done(await listIds(supabase, safe));
+    return done(await listIds(supabase, project, safe));
   } catch (error) {
     return fail(error instanceof Error ? error.message : "Could not load.");
   }
@@ -364,20 +421,26 @@ export async function selectAllIds(
 /** The people to print, in name order, with the saved envelope settings. */
 export async function peopleForPrint(
   ids: string[],
+  requested?: string,
 ): Promise<Result<{ people: Person[]; settings: Settings }>> {
-  const { supabase, signedIn } = await session();
-  if (!signedIn) return fail(SIGNED_OUT);
+  const access = await session(requested);
+  if (access.error !== undefined) return fail(access.error);
+  const { supabase, project } = access;
   const [rows, settings] = await Promise.all([
-    supabase.rpc("people_by_ids", { ids: uuids(ids) }),
-    getSettings(supabase),
+    supabase.rpc("project_people_by_ids", { project, ids: uuids(ids) }),
+    getSettings(supabase, project),
   ]);
   if (rows.error) return fail(rows.error.message);
   return done({ people: (rows.data ?? []).map(toPerson), settings });
 }
 
-export async function saveSettings(input: Settings): Promise<Result> {
-  const { supabase, signedIn } = await session();
-  if (!signedIn) return fail(SIGNED_OUT);
+export async function saveSettings(
+  input: Settings,
+  requested?: string,
+): Promise<Result> {
+  const access = await session(requested);
+  if (access.error !== undefined) return fail(access.error);
+  const { supabase, project } = access;
   const from_country = text(input.from_country, 2).toUpperCase();
   const envelope_style = input.envelope_style;
   if (!COUNTRY_CODES.has(from_country)) return fail("Pick a country.");
@@ -392,6 +455,7 @@ export async function saveSettings(input: Settings): Promise<Result> {
     .join("\n")
     .slice(0, 400);
   const { error } = await supabase.from("settings").upsert({
+    user_id: project,
     from_country,
     envelope_style,
     return_address,

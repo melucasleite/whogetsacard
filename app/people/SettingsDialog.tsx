@@ -27,8 +27,10 @@ const SAMPLE: Address = {
 /** What goes on every envelope: who it is from, and how it is lettered. */
 export default function SettingsDialog({
   settings,
+  project,
   onClose,
 }: {
+  project?: string;
   settings: Settings;
   onClose: () => void;
 }) {
@@ -41,7 +43,7 @@ export default function SettingsDialog({
     event.preventDefault();
     setBusy(true);
     setError("");
-    const result = await saveSettings(draft);
+    const result = await saveSettings(draft, project);
     if (!result.ok) {
       setBusy(false);
       return setError(result.error);

@@ -22,7 +22,8 @@ export default function LoginPage() {
         </Suspense>
       </div>
       <p className="mt-6 max-w-sm text-center text-sm leading-relaxed text-muted">
-        Free, no card needed. Your address book is private to your account.
+        Free, no card needed. Your address book is private unless you invite
+        others.
       </p>
     </main>
   );

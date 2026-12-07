@@ -16,12 +16,14 @@ BRAZIL
 
 I made it for my own holiday cards. Some of the people on my list are in the US, but a lot of my friends are from Brazil, and I think an envelope should be written the way the place it is going to writes addresses. My envelopes are 5¼ × 7¼ in, which is why that is the size it starts on.
 
-The hosted copy is at **https://mintedcards.vercel.app**. Anyone can make an account, it costs nothing, and each account only ever sees its own address book.
+The hosted copy is at **https://mintedcards.vercel.app**. Anyone can make an account, it costs nothing, and each account sees its own address book and any shared projects it has joined.
 
 ## What it does
 
 - **Home screen.** How many people you have, how many cards went out in the year you pick, and the list: 25 per page, with search, sorting, and filters for country, group and sent or not. Search ignores accents, so `joao` finds João.
 - **Address completion.** Type a Brazilian CEP and the street, bairro, city and state fill in. For any country, type a street and pick a match. Elsewhere a postal code fills in the city and state, for the 60 or so countries [Zippopotam](https://zippopotam.us) covers.
+- **Address requests.** Use Collect an address for a new person or Request updated address when editing someone. The recipient receives a one-time link to an address form in the destination country’s language when a translation is available. You can choose another supported language before creating the link.
+- **Shared address books.** Create a one-time signup link under Users. New and existing users can join as editors and switch between shared projects and their own address book. Use Invites to see when recipients accept and submit addresses or teammates join. Unused links expire after 30 days and can be revoked.
 - **Excel import.** Download the template from the Import dialog, fill in one person per row, and choose the file. A spreadsheet you already keep works as well if its first row names the columns, in English, Portuguese or Spanish. Country names (`Brasil`, `USA`), full state names and ZIP codes that lost their leading zero are sorted out on the way in, and people you already have are skipped.
 - **Groups.** Family, Friends, Work, whatever you like. Optional, and a person can be in several.
 - **Select all means all.** It selects everyone who matches the current filters across every page. Select not sent does the same for everyone still waiting on a card.

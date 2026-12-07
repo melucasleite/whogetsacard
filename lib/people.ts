@@ -2,6 +2,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Address } from "@/lib/address/format";
 import type { Database } from "@/lib/db/types";
 import { DEFAULT_SIZE } from "@/lib/envelopes";
+import { UUID } from "@/lib/projects";
 
 export const PAGE_SIZE = 25;
 
@@ -46,6 +47,7 @@ export type Filters = {
   q: string;
   country: string;
   group: string;
+  missingAddress: boolean;
   sent: "" | "yes" | "no";
   sort: SortKey;
   page: number;
@@ -64,8 +66,6 @@ export function parseYear(value: unknown): number {
 
 type RawParams = Record<string, string | string[] | undefined>;
 
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
 export function parseFilters(params: RawParams): Filters {
   const one = (key: string) => {
     const value = params[key];
@@ -79,19 +79,22 @@ export function parseFilters(params: RawParams): Filters {
     q: one("q").slice(0, 100),
     country: /^[A-Z]{2}$/.test(country) ? country : "",
     group: UUID.test(group) ? group : "",
+    missingAddress: one("address") === "missing",
     sent: sent === "yes" || sent === "no" ? sent : "",
-    sort: sort in SORTS ? (sort as SortKey) : "name",
+    sort: Object.hasOwn(SORTS, sort) ? (sort as SortKey) : "name",
     page: Math.max(1, Math.floor(Number(one("page"))) || 1),
     year: parseYear(one("year")),
   };
 }
 
 /** The query string for a set of filters, leaving out the defaults. */
-export function filtersToQuery(filters: Filters): string {
+export function filtersToQuery(filters: Filters, project?: string): string {
   const params = new URLSearchParams();
+  if (project) params.set("project", project);
   if (filters.q) params.set("q", filters.q);
   if (filters.country) params.set("country", filters.country);
   if (filters.group) params.set("group", filters.group);
+  if (filters.missingAddress) params.set("address", "missing");
   if (filters.sent) params.set("sent", filters.sent);
   if (filters.sort !== "name") params.set("sort", filters.sort);
   if (filters.page > 1) params.set("page", String(filters.page));
@@ -147,14 +150,20 @@ async function searchTerms(supabase: Client, q: string): Promise<string[]> {
 function filtered(
   supabase: Client,
   columns: string,
+  project: string,
   f: Filters,
   terms: string[],
 ) {
   const season = f.year || thisYear();
-  let query = supabase.from("people_list").select(columns, { count: "exact" });
+  let query = supabase
+    .from("people_list")
+    .select(columns, { count: "exact" })
+    .eq("user_id", project);
   for (const term of terms) query = query.ilike("search", `%${term}%`);
   if (f.country) query = query.eq("country", f.country);
   if (f.group) query = query.contains("group_ids", [f.group]);
+  if (f.missingAddress)
+    query = query.filter("line1", "match", "^[[:space:]]*$");
   if (f.sent === "yes") query = query.contains("sent_seasons", [season]);
   if (f.sent === "no") query = query.not("sent_seasons", "cs", `{${season}}`);
   const sort = SORTS[f.sort];
@@ -165,11 +174,12 @@ function filtered(
 
 export async function listPeople(
   supabase: Client,
+  project: string,
   filters: Filters,
 ): Promise<{ people: Person[]; total: number; page: number }> {
   const terms = await searchTerms(supabase, filters.q);
   const fetchPage = (page: number) =>
-    filtered(supabase, COLUMNS, filters, terms)
+    filtered(supabase, COLUMNS, project, filters, terms)
       .range((page - 1) * PAGE_SIZE, page * PAGE_SIZE - 1)
       .overrideTypes<Partial<ListRow>[]>();
 
@@ -178,7 +188,10 @@ export async function listPeople(
   // A page past the end (a stale link, or the last row of a page deleted):
   // PostgREST answers 416 for it, so ask for the count and show the last page.
   if (error || (data?.length === 0 && page > 1)) {
-    const head = await filtered(supabase, "id", filters, terms).range(0, 0);
+    const head = await filtered(supabase, "id", project, filters, terms).range(
+      0,
+      0,
+    );
     if (head.error) throw new Error(head.error.message);
     page = Math.max(1, Math.ceil((head.count ?? 0) / PAGE_SIZE));
     ({ data, count, error } = await fetchPage(page));
@@ -195,13 +208,20 @@ export async function listPeople(
 /** Every id that matches the filters, across all pages. */
 export async function listIds(
   supabase: Client,
+  project: string,
   filters: Filters,
 ): Promise<string[]> {
   const terms = await searchTerms(supabase, filters.q);
   const ids: string[] = [];
   const CHUNK = 1000;
   for (let from = 0; ; from += CHUNK) {
-    const { data, error } = await filtered(supabase, "id", filters, terms)
+    const { data, error } = await filtered(
+      supabase,
+      "id",
+      project,
+      filters,
+      terms,
+    )
       .range(from, from + CHUNK - 1)
       .overrideTypes<{ id: string }[]>();
     if (error) throw new Error(error.message);
@@ -211,11 +231,15 @@ export async function listIds(
 }
 
 /** The home screen numbers for one year. 0 means this year. */
-export async function getSummary(supabase: Client, year = 0): Promise<Summary> {
-  const { data, error } = await supabase.rpc(
-    "address_book_summary",
-    year ? { for_season: year } : {},
-  );
+export async function getSummary(
+  supabase: Client,
+  project: string,
+  year = 0,
+): Promise<Summary> {
+  const { data, error } = await supabase.rpc("project_summary", {
+    project,
+    ...(year ? { for_season: year } : {}),
+  });
   if (error) throw new Error(error.message);
   return data as unknown as Summary;
 }
@@ -237,12 +261,16 @@ export const DEFAULT_SETTINGS: Settings = {
   envelope_height: DEFAULT_SIZE.height,
 };
 
-export async function getSettings(supabase: Client): Promise<Settings> {
+export async function getSettings(
+  supabase: Client,
+  project: string,
+): Promise<Settings> {
   const { data } = await supabase
     .from("settings")
     .select(
       "from_country,return_address,envelope_style,envelope_width,envelope_height",
     )
+    .eq("user_id", project)
     .maybeSingle();
   return data ? (data as Settings) : DEFAULT_SETTINGS;
 }
