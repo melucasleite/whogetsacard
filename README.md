@@ -30,7 +30,7 @@ The hosted copy is at **https://whogetsacard.com**. Anyone can make an account, 
 - **Groups.** Family, Friends, Work, whatever you like. Optional, and a person can be in several.
 - **Select all means all.** It selects everyone who matches the current filters across every page. Select not sent does the same for everyone still waiting on a card.
 - **A year at a time.** Cards are counted per calendar year. Pick a past year to see, or fix, who got a card then.
-- **Envelope printing.** Pick people, press Print envelopes, and the browser's print dialog opens with one page per envelope. The size starts at 5¼ × 7¼ in (an A7 envelope, the one a 5 × 7 card goes in); the print screen has A6, A2, A9, #10, C6, DL and C5 as well, or any two sides in inches or millimetres. Three letterings, and your own name and address in the top left corner if you fill in Sent from under Settings. Only the name gets the decorative face. The address lines stay in a plain text face with lining figures, so a ZIP code reads as a ZIP code.
+- **Envelope printing.** Pick people, press Print envelopes, and the browser's print dialog opens with one page per envelope. The size starts at 5¼ × 7¼ in (an A7 envelope, the one a 5 × 7 card goes in); the print screen has A6, A2, A9, #10, C6, DL and C5 as well, or any two sides in inches or millimetres. Three letterings, and your own name and address in the top left corner if you fill in Sent from under Settings. Only the name gets the decorative face. The address lines stay in a plain text face with lining figures, so a ZIP code reads as a ZIP code. Download PDF gives the same envelopes as a file, one page each at the envelope's size, for when the print dialog will not take the paper size.
 
 ![The print screen: 14 envelopes, the sent-from address, the envelope size and lettering pickers, and an envelope to São Paulo that ends with BRAZIL](public/screens/print.png)
 
@@ -93,7 +93,7 @@ To deploy, import the repository into [Vercel](https://vercel.com/new) and add t
 
 ## Tests and data
 
-`yarn test` runs the tests for the address formatter, the spreadsheet import and the address request page. [`supabase/tests/project_invites.sql`](supabase/tests/project_invites.sql) checks the sharing and invite rules in the database; run it with `psql` against a database that has every migration. `yarn address-data` downloads libaddressinput again and rewrites `lib/address/rules.json`; run it when a country changes its format. `yarn import-template` rewrites `public/whogetsacard-template.xlsx` from the columns in `scripts/build-import-template.mjs`. The rest (`dev`, `build`, `lint`, `typecheck`, `format`) do what they say.
+`yarn test` runs the tests for the address formatter, the spreadsheet import, the address request page and the PDF writer. [`supabase/tests/project_invites.sql`](supabase/tests/project_invites.sql) checks the sharing and invite rules in the database; run it with `psql` against a database that has every migration. `yarn address-data` downloads libaddressinput again and rewrites `lib/address/rules.json`; run it when a country changes its format. `yarn import-template` rewrites `public/whogetsacard-template.xlsx` from the columns in `scripts/build-import-template.mjs`. The rest (`dev`, `build`, `lint`, `typecheck`, `format`) do what they say.
 
 ## How it is built
 
@@ -101,10 +101,11 @@ To deploy, import the repository into [Vercel](https://vercel.com/new) and add t
 - **Supabase** for Postgres and Auth. Every table has row-level security: a row belongs to one address book, and only its owner and the editors they invited can read or write it. The join tables use composite foreign keys so one address book cannot point at another's rows. Invite links and team membership sit in a schema the API cannot reach, behind SQL functions. The schema is in [`supabase/migrations`](supabase/migrations).
 - **No API keys for address completion.** The browser calls [Photon](https://photon.komoot.io) (street search on OpenStreetMap data), [ViaCEP](https://viacep.com.br) (Brazil) and [Zippopotam](https://zippopotam.us) (postal codes) directly.
 - **Printing is CSS.** An `@page` rule sets the paper to the envelope size and each envelope is one page. The envelope is sized in real inches on screen too, so the preview is the print.
+- **The PDF is made in the browser.** The lettering is drawn again on a canvas where the page laid it out, at 600 dpi, and [`lib/pdf.ts`](lib/pdf.ts) writes the pages as greyscale images. No PDF library and no server. The text in it cannot be selected.
 
 ```
 app/people/          the address book: list, filters, add and edit, bulk actions, users and invites
-app/print/           envelope preview and the print dialog
+app/print/           envelope preview, the print dialog and the PDF
 app/invite/          the pages behind an address request link and a team signup link
 lib/address/         country rules, the formatter, address lookup, tests
 lib/invites/         the address request form's fields and its 21 translations

@@ -2,11 +2,17 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import Envelope, {
   ENVELOPE_STYLES,
   type EnvelopeStyle,
 } from "@/components/Envelope";
-import { ArrowLeftIcon, CheckIcon, PrinterIcon } from "@/components/icons";
+import {
+  ArrowLeftIcon,
+  CheckIcon,
+  DownloadIcon,
+  PrinterIcon,
+} from "@/components/icons";
 import { formatEnvelope } from "@/lib/address/format";
 import { COUNTRIES } from "@/lib/address/rules";
 import {
@@ -16,6 +22,7 @@ import {
   fromInches,
   presetFor,
   sizeLabel,
+  sizeText,
   toInches,
   type EnvelopeSize,
 } from "@/lib/envelopes";
@@ -28,6 +35,7 @@ import {
 } from "@/lib/people";
 import { projectPath } from "@/lib/projects";
 import { markSent, peopleForPrint, saveSettings } from "../people/actions";
+import { envelopesToPdf } from "./envelope-pdf";
 
 type State =
   | { kind: "loading" }
@@ -40,6 +48,10 @@ export default function PrintView({ project }: { project?: string }) {
   const [settings, setSettings] = useState<Settings>(DEFAULT_SETTINGS);
   const [printed, setPrinted] = useState(false);
   const [marked, setMarked] = useState<"" | "busy" | "done">("");
+  // While the PDF is being made: how many envelopes are in it so far.
+  const [pdf, setPdf] = useState<number | null>(null);
+  const [pdfError, setPdfError] = useState("");
+  const sheets = useRef<HTMLDivElement>(null);
   // The year that was on screen in the address book. 0 is this year.
   const [year, setYear] = useState(0);
   const opened = useRef(false);
@@ -143,6 +155,32 @@ export default function PrintView({ project }: { project?: string }) {
     setMarked(result.ok ? "done" : "");
   }
 
+  async function downloadPdf() {
+    setPdfError("");
+    // Put the full-size copies on the page: the PDF is measured from them.
+    flushSync(() => setPdf(0));
+    try {
+      const blob = await envelopesToPdf(
+        [...(sheets.current?.children ?? [])] as HTMLElement[],
+        size,
+        { title: "Envelopes", onProgress: setPdf },
+      );
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = "envelopes.pdf";
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(url), 60_000);
+      setPrinted(true);
+    } catch (error) {
+      setPdfError(
+        error instanceof Error ? error.message : "The PDF could not be made.",
+      );
+    } finally {
+      setPdf(null);
+    }
+  }
+
   return (
     <div className="mx-auto grid max-w-[1180px] gap-8 px-5 py-6 sm:px-8 lg:grid-cols-[19rem_1fr] print:block print:max-w-none print:p-0">
       {/* One envelope per page, edge to edge. */}
@@ -166,14 +204,37 @@ export default function PrintView({ project }: { project?: string }) {
           </p>
         </div>
 
-        <button
-          type="button"
-          onClick={() => window.print()}
-          className="btn btn-primary"
-        >
-          <PrinterIcon />
-          Print
-        </button>
+        <div className="flex flex-col gap-2">
+          <button
+            type="button"
+            onClick={() => window.print()}
+            className="btn btn-primary"
+          >
+            <PrinterIcon />
+            Print
+          </button>
+          <button
+            type="button"
+            onClick={downloadPdf}
+            disabled={pdf !== null}
+            className="btn btn-quiet"
+          >
+            <DownloadIcon />
+            {pdf === null
+              ? "Download PDF"
+              : `Making the PDF… ${pdf} of ${count}`}
+          </button>
+          {pdfError ? (
+            <p role="alert" className="text-sm text-bad">
+              {pdfError}
+            </p>
+          ) : (
+            <p className="text-xs leading-relaxed text-muted">
+              The PDF has one envelope a page, each page {sizeText(size)}. Print
+              it at 100%, not scaled to fit.
+            </p>
+          )}
+        </div>
 
         {printed ? (
           <div className="rounded-card border border-line bg-gold-soft/60 p-4 text-sm">
@@ -298,6 +359,26 @@ export default function PrintView({ project }: { project?: string }) {
           />
         ))}
       </div>
+
+      {/* The envelopes again at full size, out of sight, while the PDF is
+          made: the ones above are scaled to fit the screen. */}
+      {pdf !== null ? (
+        <div
+          ref={sheets}
+          aria-hidden
+          className="no-print pointer-events-none invisible fixed top-0 left-0 size-0 overflow-hidden"
+        >
+          {people.map((person) => (
+            <Envelope
+              key={person.id}
+              lines={formatEnvelope(person, settings.from_country)}
+              style={settings.envelope_style}
+              returnAddress={settings.return_address}
+              size={size}
+            />
+          ))}
+        </div>
+      ) : null}
     </div>
   );
 }
