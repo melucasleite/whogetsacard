@@ -1,10 +1,10 @@
 /** Where the site lives. Canonical links, the sitemap and share previews use it. */
-export const SITE_URL = "https://mintedcards.vercel.app";
+export const SITE_URL = "https://whogetsacard.com";
 
-export const SITE_NAME = "Mintedcards";
+export const SITE_NAME = "Who Gets a Card";
 
 export const SITE_TITLE =
-  "Mintedcards: holiday card address book and envelope printing";
+  "Who Gets a Card: holiday card address book and envelope printing";
 
 export const SITE_DESCRIPTION =
   "A free address book for holiday cards. Keep everyone's address, tick who gets a card this year, and print the envelopes in each country's own address format.";

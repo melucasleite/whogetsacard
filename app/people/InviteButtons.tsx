@@ -9,10 +9,12 @@ import { getInviteLink, revokeInvite } from "./invite-actions";
 export function NewInviteButton({
   kind,
   defaultCountry,
+  defaultSender,
   onInvitesTab,
 }: {
   kind: InviteKind;
   defaultCountry?: string;
+  defaultSender?: string;
   onInvitesTab?: boolean;
 }) {
   const [open, setOpen] = useState(false);
@@ -29,6 +31,7 @@ export function NewInviteButton({
         <InviteDialog
           kind={kind}
           defaultCountry={defaultCountry}
+          defaultSender={defaultSender}
           onClose={() => setOpen(false)}
           showInvitesLink={!onInvitesTab}
         />

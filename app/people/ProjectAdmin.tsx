@@ -2,7 +2,7 @@ import Link from "next/link";
 import Logo from "@/components/Logo";
 import type { Database } from "@/lib/db/types";
 import { countryName } from "@/lib/address/rules";
-import type { InviteKind } from "@/lib/invites/address";
+import { senderName, type InviteKind } from "@/lib/invites/address";
 import { INVITE_LANGUAGES } from "@/lib/invites/locales";
 import { getSettings, PAGE_SIZE } from "@/lib/people";
 import type { createClient, SessionUser } from "@/lib/supabase/server";
@@ -47,7 +47,7 @@ export default function ProjectAdmin({
     <>
       <header className="flex h-16 items-center justify-between gap-4">
         <Link href="/people" aria-label="Address book home">
-          <Logo />
+          <Logo compact />
         </Link>
         <form
           action="/auth/signout"
@@ -197,6 +197,7 @@ async function Invites({
             <NewInviteButton
               kind="address"
               defaultCountry={settings.from_country}
+              defaultSender={senderName(settings.return_address)}
               onInvitesTab
             />
           ) : null}

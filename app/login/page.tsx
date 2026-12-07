@@ -13,7 +13,7 @@ export const metadata: Metadata = {
 export default function LoginPage() {
   return (
     <main className="flex flex-1 flex-col items-center px-5 pt-[10vh] pb-16">
-      <Link href="/" aria-label="Mintedcards home">
+      <Link href="/" aria-label="Who Gets a Card home">
         <Logo size={32} />
       </Link>
       <div className="mt-10 w-full max-w-sm rounded-card border border-line bg-surface p-7 shadow-paper">

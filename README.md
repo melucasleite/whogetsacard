@@ -1,4 +1,4 @@
-# Mintedcards
+# Who Gets a Card
 
 An address book for the people you send holiday cards to. It prints the envelopes, and it writes each address the way the destination country does.
 
@@ -16,13 +16,13 @@ BRAZIL
 
 I made it for my own holiday cards. Some of the people on my list are in the US, but a lot of my friends are from Brazil, and I think an envelope should be written the way the place it is going to writes addresses. My envelopes are 5¼ × 7¼ in, which is why that is the size it starts on.
 
-The hosted copy is at **https://mintedcards.vercel.app**. Anyone can make an account, it costs nothing, and each account sees its own address book and any shared projects it has joined.
+The hosted copy is at **https://whogetsacard.com**. Anyone can make an account, it costs nothing, and each account sees its own address book and any shared projects it has joined.
 
 ## What it does
 
 - **Home screen.** How many people you have, how many cards went out in the year you pick, and the list: 25 per page, with search, sorting, and filters for country, group and sent or not. Search ignores accents, so `joao` finds João.
 - **Address completion.** Type a Brazilian CEP and the street, bairro, city and state fill in. For any country, type a street and pick a match. Elsewhere a postal code fills in the city and state, for the 60 or so countries [Zippopotam](https://zippopotam.us) covers.
-- **Address requests.** Use Collect an address for a new person or Request updated address when editing someone. The recipient receives a one-time link to an address form in the destination country’s language when a translation is available. You can choose another supported language before creating the link.
+- **Address requests.** Use Collect an address for a new person or Request updated address when editing someone. The recipient receives a one-time link to an address form in the destination country’s language when a translation is available. You can choose another supported language before creating the link. The page behind the link says it is for this year’s holiday card, who it is from and who it is for, and a link pasted into a chat previews with the sender’s name.
 - **Shared address books.** Create a one-time signup link under Users. New and existing users can join as editors and switch between shared projects and their own address book. Use Invites to see when recipients accept and submit addresses or teammates join. Unused links expire after 30 days and can be revoked.
 - **Excel import.** Download the template from the Import dialog, fill in one person per row, and choose the file. A spreadsheet you already keep works as well if its first row names the columns, in English, Portuguese or Spanish. Country names (`Brasil`, `USA`), full state names and ZIP codes that lost their leading zero are sorted out on the way in, and people you already have are skipped.
 - **Groups.** Family, Friends, Work, whatever you like. Optional, and a person can be in several.
@@ -73,8 +73,8 @@ You need Node 20.9 or newer, Yarn, and a [Supabase](https://supabase.com) projec
 2. Get the code and point it at your project:
 
    ```bash
-   git clone https://github.com/melucasleite/mintedcards.git
-   cd mintedcards
+   git clone https://github.com/melucasleite/whogetsacard.git
+   cd whogetsacard
    yarn
    cp .env.example .env.local        # then paste in your project's URL and publishable key
    yarn supabase login
@@ -89,7 +89,7 @@ To deploy, import the repository into [Vercel](https://vercel.com/new) and add t
 
 ## Tests and data
 
-`yarn test` runs the address formatter and spreadsheet import tests. `yarn address-data` downloads libaddressinput again and rewrites `lib/address/rules.json`; run it when a country changes its format. `yarn import-template` rewrites `public/mintedcards-template.xlsx` from the columns in `scripts/build-import-template.mjs`. The rest (`dev`, `build`, `lint`, `typecheck`, `format`) do what they say.
+`yarn test` runs the address formatter and spreadsheet import tests. `yarn address-data` downloads libaddressinput again and rewrites `lib/address/rules.json`; run it when a country changes its format. `yarn import-template` rewrites `public/whogetsacard-template.xlsx` from the columns in `scripts/build-import-template.mjs`. The rest (`dev`, `build`, `lint`, `typecheck`, `format`) do what they say.
 
 ## How it is built
 

@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useState } from "react";
 import Modal from "@/components/Modal";
 import { COUNTRIES } from "@/lib/address/rules";
-import type { InviteKind } from "@/lib/invites/address";
+import { SENDER_MAX, type InviteKind } from "@/lib/invites/address";
 import {
   countryInviteLanguage,
   INVITE_LANGUAGES,
@@ -51,12 +51,15 @@ export function ShareLink({ url }: { url: string }) {
 export default function InviteDialog({
   kind,
   defaultCountry = "US",
+  defaultSender = "",
   recipient,
   onClose,
   showInvitesLink = true,
 }: {
   kind: InviteKind;
   defaultCountry?: string;
+  /** Who the request is from, until the sender types something else. */
+  defaultSender?: string;
   recipient?: Person;
   onClose: () => void;
   showInvitesLink?: boolean;
@@ -107,6 +110,7 @@ export default function InviteDialog({
                 country,
                 locale,
                 recipient: recipient?.id,
+                sender: String(form.get("sender") ?? ""),
                 label: recipient?.name ?? String(form.get("label") ?? ""),
               });
               if (result.ok)
@@ -134,6 +138,21 @@ export default function InviteDialog({
           )}
           {kind === "address" ? (
             <>
+              <label className="flex flex-col gap-1.5 text-sm font-medium">
+                From
+                <input
+                  className="field"
+                  name="sender"
+                  maxLength={SENDER_MAX}
+                  defaultValue={defaultSender}
+                  placeholder="Your name, as they know you"
+                />
+                <span className="text-xs leading-relaxed font-normal text-muted">
+                  The page behind the link says it is for a{" "}
+                  {new Date().getUTCFullYear()} holiday card, who it is from and
+                  who it is for.
+                </span>
+              </label>
               <label className="flex flex-col gap-1.5 text-sm font-medium">
                 Destination country
                 <select

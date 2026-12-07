@@ -5,6 +5,7 @@ import { COUNTRIES } from "@/lib/address/rules";
 import {
   inviteAddressFields,
   invitePath,
+  SENDER_MAX,
   type InviteKind,
 } from "@/lib/invites/address";
 import { isInviteLocale } from "@/lib/invites/locales";
@@ -18,6 +19,8 @@ export async function createInvite(input: {
   country?: string;
   locale?: string;
   recipient?: string;
+  /** Who the request is from, as the recipient reads it. */
+  sender?: string;
 }): Promise<Result<string>> {
   const label = String(input?.label ?? "")
     .trim()
@@ -55,6 +58,10 @@ export async function createInvite(input: {
             )
             .map(({ name }) => name),
           invite_recipient: recipient,
+          invite_sender: String(input.sender ?? "")
+            .replace(/\s+/g, " ")
+            .trim()
+            .slice(0, SENDER_MAX),
         }
       : {}),
   });

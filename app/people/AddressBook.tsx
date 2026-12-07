@@ -37,6 +37,7 @@ import {
 } from "@/lib/people";
 import { projectPath } from "@/lib/projects";
 import ProjectNavigation, { type ProjectChoice } from "./ProjectNavigation";
+import { senderName } from "@/lib/invites/address";
 import InviteDialog from "./InviteDialog";
 import GroupsDialog from "./GroupsDialog";
 import ImportDialog from "./ImportDialog";
@@ -227,7 +228,7 @@ export default function AddressBook({
     <>
       <header className="flex h-16 items-center justify-between gap-4">
         <Link href={projectPath(project)} aria-label="Address book home">
-          <Logo />
+          <Logo compact />
         </Link>
         <form
           action="/auth/signout"
@@ -666,6 +667,7 @@ export default function AddressBook({
           defaultCountry={
             dialog.person?.country ?? lastCountry() ?? settings.from_country
           }
+          defaultSender={senderName(settings.return_address)}
           onClose={() => setDialog(null)}
         />
       ) : null}
@@ -698,7 +700,7 @@ export default function AddressBook({
 
 function lastCountry(): string | null {
   try {
-    return localStorage.getItem("mintedcards:country");
+    return localStorage.getItem("whogetsacard:country");
   } catch {
     return null;
   }

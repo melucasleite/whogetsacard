@@ -8,7 +8,7 @@ import { countryName } from "@/lib/address/rules";
 import { hasHeader, parseSheet, type ParsedImport } from "@/lib/import";
 import { importPeople } from "./actions";
 
-const TEMPLATE = "/mintedcards-template.xlsx";
+const TEMPLATE = "/whogetsacard-template.xlsx";
 /** Must not be more than the batch size `importPeople` accepts. */
 const BATCH = 500;
 const SHOWN = 5;

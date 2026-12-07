@@ -1,11 +1,11 @@
 // Writes the spreadsheet people download to fill in their address list:
-// public/mintedcards-template.xlsx. Run with `yarn import-template` after
+// public/whogetsacard-template.xlsx. Run with `yarn import-template` after
 // changing the columns here. lib/import.test.ts reads the file back, so a
 // column the importer does not recognize fails the tests.
 
 import writeExcelFile from "write-excel-file/node";
 
-const OUT = new URL("../public/mintedcards-template.xlsx", import.meta.url);
+const OUT = new URL("../public/whogetsacard-template.xlsx", import.meta.url);
 
 const COLUMNS = [
   {

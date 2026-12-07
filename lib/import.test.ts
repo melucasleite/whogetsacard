@@ -178,7 +178,7 @@ describe("personKey", () => {
 describe("the downloadable template", () => {
   it("has the importer's columns on its first sheet and nobody in it", async () => {
     const file = await readFile(
-      new URL("../public/mintedcards-template.xlsx", import.meta.url),
+      new URL("../public/whogetsacard-template.xlsx", import.meta.url),
     );
     const sheets = await readExcelFile(file);
     expect(sheets.map((s) => s.sheet)).toEqual(["People", "How to fill it in"]);
@@ -200,7 +200,7 @@ describe("the downloadable template", () => {
     ];
     const files = unzipSync(
       await readFile(
-        new URL("../public/mintedcards-template.xlsx", import.meta.url),
+        new URL("../public/whogetsacard-template.xlsx", import.meta.url),
       ),
     );
     const sheets = Object.keys(files).filter((name) =>
@@ -219,7 +219,7 @@ describe("the downloadable template", () => {
 
   it("has examples that import cleanly", async () => {
     const file = await readFile(
-      new URL("../public/mintedcards-template.xlsx", import.meta.url),
+      new URL("../public/whogetsacard-template.xlsx", import.meta.url),
     );
     const [, help] = await readExcelFile(file);
     const at = help.data.findIndex((row) => row[0] === "Examples");

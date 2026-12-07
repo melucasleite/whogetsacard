@@ -32,12 +32,21 @@ export function LogoMark({ size = 28 }: { size?: number }) {
   );
 }
 
-export default function Logo({ size = 28 }: { size?: number }) {
+export default function Logo({
+  size = 28,
+  compact = false,
+}: {
+  size?: number;
+  /** Only the envelope on a phone, where the header also holds the menu. */
+  compact?: boolean;
+}) {
   return (
     <span className="inline-flex items-center gap-2.5">
       <LogoMark size={size} />
-      <span className="font-display text-[1.3rem] font-semibold tracking-tight text-ink">
-        Mintedcards
+      <span
+        className={`font-display text-[1.3rem] font-semibold tracking-tight whitespace-nowrap text-ink ${compact ? "hidden sm:inline" : ""}`}
+      >
+        Who Gets a Card
       </span>
     </span>
   );

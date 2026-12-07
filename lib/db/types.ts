@@ -262,88 +262,46 @@ export type Database = {
       }
     }
     Functions: {
-      accept_team_invite: { Args: { invite_token: string }; Returns: string | null }
-      can_access_project: { Args: { project: string }; Returns: boolean }
-      complete_address_invite: {
-        Args: { address: Json; invite_token: string }
-        Returns: boolean
-      }
-      copy_project_invite: { Args: { invite_id: string }; Returns: string | null }
-      create_project_invite: {
-        Args: {
-          invite_kind: string
-          invite_label: string
-          invite_country?: string
-          invite_locale?: string
-          invite_recipient?: string
-          invite_required_fields?: string[]
-        }
-        Returns: string
-      }
-      get_project_invite: {
-        Args: { invite_kind: string; invite_token: string }
-        Returns: {
-          accepted: boolean
-          country: string | null
-          joined_project: string | null
-          locale: string | null
-          status: string
-        }[]
-      }
-      project_add_to_group: {
-        Args: { ids: string[]; project: string; target: string }
-        Returns: undefined
-      }
-      project_delete_people: { Args: { ids: string[]; project: string }; Returns: undefined }
-      project_invites: {
-        Args: { invite_kind?: string; page_offset?: number }
-        Returns: {
-          accepted_at: string | null
-          completed_at: string | null
-          country: string | null
-          created_at: string
-          expires_at: string
-          id: string
-          kind: string
-          label: string
-          locale: string | null
-          member_email: string | null
-          status: string
-        }[]
-      }
-      project_mark_sent: {
-        Args: { for_season?: number; ids: string[]; project: string; sent: boolean }
-        Returns: undefined
-      }
-      project_people_by_ids: {
-        Args: { ids: string[]; project: string }
-        Returns: Database["public"]["Views"]["people_list"]["Row"][]
-        SetofOptions: {
-          from: "*"
-          to: "people_list"
-          isOneToOne: false
-          isSetofReturn: true
-        }
-      }
-      project_summary: { Args: { for_season?: number; project: string }; Returns: Json }
-      project_users: {
-        Args: Record<PropertyKey, never>
-        Returns: { email: string | null; id: string; joined_at: string }[]
-      }
-      revoke_project_invite: { Args: { invite_id: string }; Returns: boolean }
-      shared_projects: {
-        Args: Record<PropertyKey, never>
-        Returns: { id: string; owner_email: string | null }[]
-      }
-      start_address_invite: { Args: { invite_token: string }; Returns: boolean }
+      accept_team_invite: { Args: { invite_token: string }; Returns: string }
       add_to_group: {
         Args: { ids: string[]; target: string }
         Returns: undefined
       }
       address_book_summary: { Args: { for_season?: number }; Returns: Json }
+      can_access_project: { Args: { project: string }; Returns: boolean }
+      complete_address_invite: {
+        Args: { address: Json; invite_token: string }
+        Returns: boolean
+      }
+      copy_project_invite: { Args: { invite_id: string }; Returns: string }
+      create_project_invite: {
+        Args: {
+          invite_country?: string
+          invite_kind: string
+          invite_label: string
+          invite_locale?: string
+          invite_recipient?: string
+          invite_required_fields?: string[]
+          invite_sender?: string
+        }
+        Returns: string
+      }
       current_season: { Args: Record<PropertyKey, never>; Returns: number }
       delete_people: { Args: { ids: string[] }; Returns: undefined }
       fold: { Args: { value: string }; Returns: string }
+      get_project_invite: {
+        Args: { invite_kind: string; invite_token: string }
+        Returns: {
+          accepted: boolean
+          country: string
+          joined_project: string
+          label: string
+          locale: string
+          sender: string
+          status: string
+          year: number
+        }[]
+      }
       mark_sent: {
         Args: { for_season?: number; ids: string[]; sent: boolean }
         Returns: undefined
@@ -376,6 +334,88 @@ export type Database = {
           isSetofReturn: true
         }
       }
+      project_add_to_group: {
+        Args: { ids: string[]; project: string; target: string }
+        Returns: undefined
+      }
+      project_delete_people: {
+        Args: { ids: string[]; project: string }
+        Returns: undefined
+      }
+      project_invites: {
+        Args: { invite_kind?: string; page_offset?: number }
+        Returns: {
+          accepted_at: string
+          completed_at: string
+          country: string
+          created_at: string
+          expires_at: string
+          id: string
+          kind: string
+          label: string
+          locale: string
+          member_email: string
+          status: string
+        }[]
+      }
+      project_mark_sent: {
+        Args: {
+          for_season?: number
+          ids: string[]
+          project: string
+          sent: boolean
+        }
+        Returns: undefined
+      }
+      project_people_by_ids: {
+        Args: { ids: string[]; project: string }
+        Returns: {
+          city: string | null
+          country: string | null
+          created_at: string | null
+          group_ids: string[] | null
+          id: string | null
+          line1: string | null
+          line2: string | null
+          name: string | null
+          name_key: string | null
+          neighborhood: string | null
+          postal_code: string | null
+          region: string | null
+          search: string | null
+          sent: boolean | null
+          sent_seasons: number[] | null
+          updated_at: string | null
+          user_id: string | null
+        }[]
+        SetofOptions: {
+          from: "*"
+          to: "people_list"
+          isOneToOne: false
+          isSetofReturn: true
+        }
+      }
+      project_summary: {
+        Args: { for_season?: number; project: string }
+        Returns: Json
+      }
+      project_users: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          email: string
+          id: string
+          joined_at: string
+        }[]
+      }
+      revoke_project_invite: { Args: { invite_id: string }; Returns: boolean }
+      shared_projects: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          id: string
+          owner_email: string
+        }[]
+      }
+      start_address_invite: { Args: { invite_token: string }; Returns: boolean }
     }
     Enums: {
       [_ in never]: never

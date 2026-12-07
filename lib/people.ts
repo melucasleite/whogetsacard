@@ -7,7 +7,7 @@ import { UUID } from "@/lib/projects";
 export const PAGE_SIZE = 25;
 
 /** sessionStorage key: the address book leaves the ids to print here. */
-export const PRINT_KEY = "mintedcards:print";
+export const PRINT_KEY = "whogetsacard:print";
 
 export type Person = Address & {
   id: string;

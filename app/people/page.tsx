@@ -92,7 +92,7 @@ function Skeleton() {
   return (
     <div aria-hidden>
       <div className="flex h-16 items-center">
-        <Logo />
+        <Logo compact />
       </div>
       <div className="mt-4 grid gap-4 sm:grid-cols-[1fr_1.5fr_1fr]">
         {[0, 1, 2].map((i) => (

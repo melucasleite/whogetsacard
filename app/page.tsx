@@ -19,7 +19,7 @@ export const metadata: Metadata = {
   openGraph: { ...OPEN_GRAPH, url: "/" },
 };
 
-const GITHUB = "https://github.com/melucasleite/mintedcards";
+const GITHUB = "https://github.com/melucasleite/whogetsacard";
 // TODO(owner): swap in an email address here if you would rather get mail
 // than GitHub issues.
 const CONTACT = `${GITHUB}/issues/new`;
@@ -289,11 +289,11 @@ export default function Home() {
           </h2>
           <div>
             <p className="text-lg leading-relaxed text-muted">
-              I&apos;m Lucas, and I made Mintedcards for my own holiday cards.
-              Some of the people on my list live in the US, but a lot of my
-              friends are from Brazil, and I think an envelope should be written
-              the way the place it&apos;s going to writes addresses. If one of
-              yours comes out wrong,{" "}
+              I&apos;m Lucas, and I made Who Gets a Card for my own holiday
+              cards. Some of the people on my list live in the US, but a lot of
+              my friends are from Brazil, and I think an envelope should be
+              written the way the place it&apos;s going to writes addresses. If
+              one of yours comes out wrong,{" "}
               <a
                 href={CONTACT}
                 className="text-ink underline underline-offset-4"

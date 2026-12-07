@@ -208,7 +208,7 @@ export default function PersonDialog({
       return;
     }
     try {
-      localStorage.setItem("mintedcards:country", draft.country);
+      localStorage.setItem("whogetsacard:country", draft.country);
     } catch {}
     onClose(true);
   }

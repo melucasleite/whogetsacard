@@ -24,6 +24,14 @@ const AUTOCOMPLETE = {
 
 export const INVITE_TOKEN = /^[a-f0-9]{64}$/;
 
+export const SENDER_MAX = 80;
+
+/** Who a request is from, by default: the name line of the return address. */
+export function senderName(returnAddress: string): string {
+  const [first = ""] = returnAddress.split("\n");
+  return first.trim().slice(0, SENDER_MAX);
+}
+
 export type InviteKind = "address" | "team";
 
 export function invitePath(kind: InviteKind, token: string) {
