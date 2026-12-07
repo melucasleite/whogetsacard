@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Logo from "@/components/Logo";
+import MakerCredit from "@/components/MakerCredit";
 
 export const metadata: Metadata = {
   title: "Invitation",
@@ -17,6 +18,7 @@ export default function InviteLayout({
       <div className="mt-8 w-full max-w-lg rounded-card border border-line bg-surface p-6 shadow-paper sm:p-8">
         {children}
       </div>
+      <MakerCredit className="mt-6" />
     </main>
   );
 }

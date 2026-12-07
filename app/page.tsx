@@ -4,6 +4,7 @@ import Link from "next/link";
 import Envelope from "@/components/Envelope";
 import { envelopeFonts } from "@/components/fonts";
 import Logo from "@/components/Logo";
+import MakerCredit from "@/components/MakerCredit";
 import {
   formatAddress,
   formatEnvelope,
@@ -313,15 +314,19 @@ export default function Home() {
       </main>
 
       <footer className="border-t border-line">
-        <p className="mx-auto w-full max-w-6xl px-5 py-6 text-sm leading-relaxed text-muted sm:px-8">
-          <a
-            href={GITHUB}
-            className="font-medium text-ink underline-offset-4 hover:underline"
-          >
-            MIT licensed, code on GitHub
-          </a>
-          . Street search by Photon on OpenStreetMap data, CEP lookup by ViaCEP.
-        </p>
+        <div className="mx-auto flex w-full max-w-6xl flex-wrap items-baseline justify-between gap-x-8 gap-y-2 px-5 py-6 sm:px-8">
+          <p className="text-sm leading-relaxed text-muted">
+            <a
+              href={GITHUB}
+              className="font-medium text-ink underline-offset-4 hover:underline"
+            >
+              MIT licensed, code on GitHub
+            </a>
+            . Street search by Photon on OpenStreetMap data, CEP lookup by
+            ViaCEP.
+          </p>
+          <MakerCredit />
+        </div>
       </footer>
     </div>
   );
