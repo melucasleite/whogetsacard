@@ -234,7 +234,7 @@ export default function Home() {
                     ? "(min-width: 640px) 448px, 100vw"
                     : "(min-width: 1152px) 640px, 100vw"
                 }
-                className={`h-auto w-full rounded-card border border-line shadow-paper ${
+                className={`h-auto w-full rounded-card border border-line shadow-lift ${
                   step.narrow
                     ? "aspect-video object-cover object-top sm:aspect-auto sm:max-w-md sm:justify-self-center"
                     : ""
@@ -344,7 +344,7 @@ function HeroEnvelope({
       <Envelope
         lines={formatEnvelope(person, "US")}
         style="classic"
-        className="rounded-[10px] border border-line shadow-paper [zoom:0.38] sm:[zoom:0.6]"
+        className="rounded-[10px] border border-line shadow-lift [zoom:0.38] sm:[zoom:0.6]"
       />
     </div>
   );
