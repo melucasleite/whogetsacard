@@ -144,7 +144,7 @@ body {
 .envelope-to {
   position: absolute;
   left: 50%;
-  top: 56%;
+  top: 50%;
   width: max-content;
   max-width: calc(var(--env-w) - 1.75in);
   transform: translate(-50%, -50%);
