@@ -68,7 +68,7 @@ const uuids = (values: unknown): string[] =>
     ? [...new Set(values.filter((v): v is string => UUID.test(String(v))))]
     : [];
 
-/** The year argument for `mark_sent`. Empty lets the database use this year. */
+/** The year argument for marking cards. Empty lets the database use this year. */
 const season = (year: unknown) => {
   const valid = parseYear(year);
   return valid ? { for_season: valid } : {};
@@ -100,8 +100,9 @@ export type PersonInput = Address & {
   notes: string;
   /** Names of groups to create and put this person in. */
   newGroups: string[];
+  printed: boolean;
   sent: boolean;
-  /** The year `sent` is about. Left out, it is this year. */
+  /** The year `printed` and `sent` are about. Left out, it is this year. */
   year?: number;
 };
 
@@ -184,6 +185,13 @@ export async function savePerson(
     if (error) return fail(error.message);
   }
 
+  const printed = await supabase.rpc("project_mark_printed", {
+    project,
+    ids: [id],
+    printed: Boolean(input.printed),
+    ...season(input.year),
+  });
+  if (printed.error) return fail(printed.error.message);
   const { error } = await supabase.rpc("project_mark_sent", {
     project,
     ids: [id],
@@ -206,6 +214,27 @@ export async function deletePeople(
   const { error } = await supabase.rpc("project_delete_people", {
     project,
     ids: uuids(ids),
+  });
+  if (error) return fail(error.message);
+  refresh();
+  return done(null);
+}
+
+/** Marks envelopes as printed, or not, for one year. Without a year, this year. */
+export async function markPrinted(
+  ids: string[],
+  printed: boolean,
+  year?: number,
+  requested?: string,
+): Promise<Result> {
+  const access = await session(requested);
+  if (access.error !== undefined) return fail(access.error);
+  const { supabase, project } = access;
+  const { error } = await supabase.rpc("project_mark_printed", {
+    project,
+    ids: uuids(ids),
+    printed: Boolean(printed),
+    ...season(year),
   });
   if (error) return fail(error.message);
   refresh();
@@ -421,7 +450,7 @@ export async function selectAllIds(
     country: String(filters?.country ?? ""),
     group: String(filters?.group ?? ""),
     address: filters?.missingAddress === true ? "missing" : "",
-    sent: String(filters?.sent ?? ""),
+    card: String(filters?.card ?? ""),
     year: String(filters?.year ?? ""),
   });
   try {

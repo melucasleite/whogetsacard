@@ -130,6 +130,25 @@ select public.assert_invite_test(
   (select count(*) = 0 from public.sent_cards where user_id = :'teammate'),
   'shared project writes do not touch personal records'
 );
+select public.project_mark_printed(:'owner', array[:'existing', :'personal']::uuid[], true, 2025);
+select public.assert_invite_test(
+  (select count(*) = 1 from public.printed_cards where user_id = :'owner' and season = 2025) and
+  (select count(*) = 0 from public.printed_cards where user_id = :'teammate'),
+  'teammate can mark envelopes printed in the shared project, and only there'
+);
+select public.assert_invite_test(
+  (select printed_seasons = array[2025] and sent_seasons = array[2025]
+   from public.people_list where id = :'existing') and
+  (public.project_summary(:'owner', 2025) ->> 'printed')::int = 1 and
+  (public.project_summary(:'owner', 2024) ->> 'printed')::int = 0,
+  'a printed envelope shows in the list and in that year’s numbers'
+);
+select public.project_mark_printed(:'owner', array[:'existing']::uuid[], false, 2025);
+select public.assert_invite_test(
+  (select count(*) = 0 from public.printed_cards where user_id = :'owner') and
+  (select count(*) = 1 from public.sent_cards where user_id = :'owner' and season = 2025),
+  'printed and sent are ticked separately'
+);
 select public.assert_invite_test(
   (public.project_summary(:'owner', 2025) ->> 'people')::int = 2 and
   (public.address_book_summary(2025) ->> 'people')::int = 1,
@@ -146,6 +165,11 @@ select public.assert_invite_test(
 
 select set_config('request.jwt.claim.sub', :'stranger', true);
 select public.assert_invite_test(public.accept_team_invite(:'team') is null, 'a second account cannot reuse a used team link');
+select public.project_mark_printed(:'owner', array[:'existing']::uuid[], true, 2025);
+select public.assert_invite_test(
+  (select count(*) = 0 from public.printed_cards),
+  'unrelated accounts cannot mark another project’s envelopes printed'
+);
 select set_config('request.jwt.claim.sub', :'owner', true);
 select public.assert_invite_test(
   (select id = :'teammate'::uuid and email = 'invite-teammate@example.test' from public.project_users()),

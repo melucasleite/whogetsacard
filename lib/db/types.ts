@@ -132,6 +132,43 @@ export type Database = {
           },
         ]
       }
+      printed_cards: {
+        Row: {
+          person_id: string
+          printed_at: string
+          season: number
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          person_id: string
+          printed_at?: string
+          season?: number
+          user_id?: string
+        }
+        Update: {
+          person_id?: string
+          printed_at?: string
+          season?: number
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "printed_cards_person_id_user_id_fkey"
+            columns: ["person_id", "user_id"]
+            isOneToOne: false
+            referencedRelation: "people"
+            referencedColumns: ["id", "user_id"]
+          },
+          {
+            foreignKeyName: "printed_cards_person_id_user_id_fkey"
+            columns: ["person_id", "user_id"]
+            isOneToOne: false
+            referencedRelation: "people_list"
+            referencedColumns: ["id", "user_id"]
+          },
+        ]
+      }
       sent_cards: {
         Row: {
           person_id: string
@@ -216,6 +253,7 @@ export type Database = {
           neighborhood: string | null
           notes: string | null
           postal_code: string | null
+          printed_seasons: number[] | null
           region: string | null
           search: string | null
           sent: boolean | null
@@ -237,6 +275,7 @@ export type Database = {
           neighborhood?: string | null
           notes?: string | null
           postal_code?: string | null
+          printed_seasons?: never
           region?: string | null
           search?: string | null
           sent?: never
@@ -257,6 +296,7 @@ export type Database = {
           neighborhood?: string | null
           notes?: string | null
           postal_code?: string | null
+          printed_seasons?: never
           region?: string | null
           search?: string | null
           sent?: never
@@ -327,6 +367,7 @@ export type Database = {
           neighborhood: string | null
           notes: string | null
           postal_code: string | null
+          printed_seasons: number[] | null
           region: string | null
           search: string | null
           sent: boolean | null
@@ -365,6 +406,15 @@ export type Database = {
           status: string
         }[]
       }
+      project_mark_printed: {
+        Args: {
+          for_season?: number
+          ids: string[]
+          printed: boolean
+          project: string
+        }
+        Returns: undefined
+      }
       project_mark_sent: {
         Args: {
           for_season?: number
@@ -389,6 +439,7 @@ export type Database = {
           neighborhood: string | null
           notes: string | null
           postal_code: string | null
+          printed_seasons: number[] | null
           region: string | null
           search: string | null
           sent: boolean | null

@@ -27,10 +27,12 @@ import Logo from "@/components/Logo";
 import { formatOneLine } from "@/lib/address/format";
 import { countryName } from "@/lib/address/rules";
 import {
+  CARD_FILTERS,
   PAGE_SIZE,
   PRINT_KEY,
   SORTS,
   filtersToQuery,
+  type CardFilter,
   type Filters,
   type Person,
   type Settings,
@@ -48,6 +50,7 @@ import SettingsDialog from "./SettingsDialog";
 import {
   addToGroup,
   deletePeople,
+  markPrinted,
   markSent,
   selectAllIds,
   type Result,
@@ -67,7 +70,10 @@ const flag = (country: string) =>
 
 // The wide-screen columns, shared by the header and the rows so they line up.
 const COLUMNS =
-  "md:grid-cols-[auto_minmax(0,1fr)_minmax(0,1.6fr)_9.5rem_5.75rem_auto]";
+  "md:grid-cols-[auto_minmax(0,1fr)_minmax(0,1.6fr)_9.5rem_5.75rem_auto] lg:grid-cols-[auto_minmax(0,1fr)_minmax(0,1.6fr)_9.5rem_10.5rem_auto]";
+
+/** The two steps of a card that are tracked: the envelope, then the post. */
+type Step = "printed" | "sent";
 
 const plural = (n: number, one: string, many = `${one}s`) =>
   `${n.toLocaleString("en")} ${n === 1 ? one : many}`;
@@ -99,11 +105,11 @@ export default function AddressBook({
   // A plain remark, where `notice` is something that went wrong.
   const [info, setInfo] = useState("");
   const [q, setQ] = useState(filters.q);
-  const [rows, setOptimisticSent] = useOptimistic(
+  const [rows, setOptimisticStep] = useOptimistic(
     people,
-    (state, change: { ids: Set<string>; sent: boolean }) =>
+    (state, change: { ids: Set<string>; step: Step; done: boolean }) =>
       state.map((p) =>
-        change.ids.has(p.id) ? { ...p, sent: change.sent } : p,
+        change.ids.has(p.id) ? { ...p, [change.step]: change.done } : p,
       ),
   );
 
@@ -148,7 +154,7 @@ export default function AddressBook({
     filters.country ||
     filters.group ||
     filters.missingAddress ||
-    filters.sent,
+    filters.card,
   );
   const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
   const first = (filters.page - 1) * PAGE_SIZE + 1;
@@ -185,27 +191,29 @@ export default function AddressBook({
     });
   }
 
-  // Everyone the filters match who has no card yet for the year on screen,
-  // on every page. It replaces the selection: these are the ones to print.
-  function selectUnsent() {
+  // Everyone the filters match whose card for the year on screen still needs
+  // a step, on every page. It replaces the selection: "to-print" are the ones
+  // to print, "not-sent" the ones still to go out.
+  function selectWaiting(card: "to-print" | "not-sent") {
     startTransition(async () => {
       setNotice("");
       setInfo("");
-      const result = await selectAllIds({ ...filters, sent: "no" }, project);
+      const result = await selectAllIds({ ...filters, card }, project);
       if (!result.ok) return setNotice(result.error);
       setSelected(new Set(result.data));
       if (result.data.length === 0) {
         setInfo(
-          `Everyone ${filtering ? "who matches " : ""}already has a ${season} card.`,
+          `Everyone ${filtering ? "who matches " : ""}already has a ${season} ${card === "to-print" ? "envelope printed or a card sent" : "card"}.`,
         );
       }
     });
   }
 
-  function setSent(ids: Set<string>, sent: boolean) {
+  function setStep(ids: Set<string>, step: Step, done: boolean) {
     startTransition(async () => {
-      setOptimisticSent({ ids, sent });
-      await run(markSent([...ids], sent, season, project));
+      setOptimisticStep({ ids, step, done });
+      const mark = step === "printed" ? markPrinted : markSent;
+      await run(mark([...ids], done, season, project));
     });
   }
 
@@ -306,6 +314,9 @@ export default function AddressBook({
               {summary.sent.toLocaleString("en")}
               <span className="ml-2 font-sans text-base font-normal tracking-normal text-muted">
                 of {summary.people.toLocaleString("en")}
+                {summary.printed > 0
+                  ? ` · ${summary.printed.toLocaleString("en")} printed`
+                  : ""}
               </span>
             </p>
             <div
@@ -399,13 +410,16 @@ export default function AddressBook({
           </select>
           <select
             aria-label="Card status"
-            value={view.sent}
-            onChange={(e) => go({ sent: e.target.value as Filters["sent"] })}
+            value={view.card}
+            onChange={(e) => go({ card: e.target.value as CardFilter })}
             className="field w-auto"
           >
-            <option value="">Sent or not</option>
-            <option value="no">Not sent yet</option>
-            <option value="yes">Sent</option>
+            <option value="">Any card status</option>
+            {Object.entries(CARD_FILTERS).map(([key, label]) => (
+              <option key={key} value={key}>
+                {label}
+              </option>
+            ))}
           </select>
           <select
             aria-label="Sort"
@@ -466,7 +480,7 @@ export default function AddressBook({
             className={`mt-4 overflow-hidden rounded-card border border-line bg-surface transition-opacity ${isPending ? "opacity-60" : ""}`}
             aria-busy={isPending}
           >
-            <div className="flex min-h-12 items-center gap-3 border-b border-line bg-gold-soft/45 px-4 text-sm">
+            <div className="flex min-h-12 flex-wrap items-center gap-x-3 gap-y-1 border-b border-line bg-gold-soft/45 px-4 py-2 text-sm">
               <input
                 type="checkbox"
                 aria-label={`Select all ${plural(total, "person", "people")}`}
@@ -494,10 +508,21 @@ export default function AddressBook({
                   Select all {total.toLocaleString("en")}
                 </button>
               ) : null}
-              {total > 0 && filters.sent !== "yes" ? (
+              {total > 0 &&
+              (filters.card === "" || filters.card === "not-sent") ? (
                 <button
                   type="button"
-                  onClick={selectUnsent}
+                  title={`Everyone with no ${season} envelope printed and no ${season} card sent`}
+                  onClick={() => selectWaiting("to-print")}
+                  className="font-semibold text-blue underline-offset-4 hover:underline"
+                >
+                  Select not printed
+                </button>
+              ) : null}
+              {total > 0 && filters.card !== "sent" ? (
+                <button
+                  type="button"
+                  onClick={() => selectWaiting("not-sent")}
                   className="font-semibold text-blue underline-offset-4 hover:underline"
                 >
                   Select not sent
@@ -513,7 +538,7 @@ export default function AddressBook({
                       country: "",
                       group: "",
                       missingAddress: false,
-                      sent: "",
+                      card: "",
                     });
                   }}
                   className="ml-auto text-muted underline-offset-4 hover:text-ink hover:underline"
@@ -620,25 +645,36 @@ export default function AddressBook({
                       <span aria-hidden>{flag(person.country)} </span>
                       {countryName(person.country)}
                     </p>
+                    {/* Side by side on a wide screen, one over the other on a
+                        narrow one, where the name needs the room. */}
                     <div
                       role="cell"
-                      className="col-start-3 row-start-1 flex justify-self-end md:col-start-5"
+                      className="col-start-3 row-start-1 flex flex-col items-stretch gap-1 justify-self-end md:col-start-5 lg:flex-row lg:items-center lg:gap-1.5"
                     >
-                      <button
-                        type="button"
-                        aria-pressed={person.sent}
-                        onClick={() =>
-                          setSent(new Set([person.id]), !person.sent)
+                      <StepToggle
+                        label="Printed"
+                        hint={`the ${season} envelope for ${person.name} as printed`}
+                        done={person.printed}
+                        onChange={(done) =>
+                          setStep(new Set([person.id]), "printed", done)
                         }
-                        className={`inline-flex h-8 items-center gap-1.5 rounded-full border px-3 text-xs font-semibold transition-colors ${
-                          person.sent
-                            ? "border-blue bg-blue text-white"
-                            : "border-line text-muted hover:border-muted hover:text-ink"
-                        }`}
-                      >
-                        {person.sent ? <CheckIcon size={14} /> : null}
-                        {person.sent ? "Sent" : "Mark sent"}
-                      </button>
+                        className={
+                          person.printed
+                            ? "border-blue/40 bg-blue-soft text-blue"
+                            : ""
+                        }
+                      />
+                      <StepToggle
+                        label="Sent"
+                        hint={`the ${season} card for ${person.name} as sent`}
+                        done={person.sent}
+                        onChange={(done) =>
+                          setStep(new Set([person.id]), "sent", done)
+                        }
+                        className={
+                          person.sent ? "border-blue bg-blue text-white" : ""
+                        }
+                      />
                     </div>
                     <div role="cell" className="hidden md:block">
                       <button
@@ -682,13 +718,9 @@ export default function AddressBook({
               <PrinterIcon size={16} />
               Print envelopes
             </button>
-            <BarButton onClick={() => setSent(new Set(selected), true)}>
-              <CheckIcon size={16} />
-              Mark sent
-            </BarButton>
-            <BarButton onClick={() => setSent(new Set(selected), false)}>
-              Not sent
-            </BarButton>
+            <MarkMenu
+              onPick={(step, done) => setStep(new Set(selected), step, done)}
+            />
             <GroupMenu
               groups={summary.groups}
               onPick={(group) =>
@@ -786,6 +818,47 @@ function Stat({
   );
 }
 
+/** One step of a card, ticked or not: an empty ring until it is done. */
+function StepToggle({
+  label,
+  hint,
+  done,
+  onChange,
+  className,
+}: {
+  label: string;
+  /** What ticking it marks, for the tooltip: "the 2026 card for Ana as sent". */
+  hint: string;
+  done: boolean;
+  onChange: (done: boolean) => void;
+  /** The colours of the ticked state. */
+  className: string;
+}) {
+  return (
+    <button
+      type="button"
+      aria-pressed={done}
+      title={done ? `Marked ${hint}. Click to undo.` : `Mark ${hint}`}
+      onClick={() => onChange(!done)}
+      className={`inline-flex h-7 items-center gap-1 rounded-full border pr-2.5 pl-2 text-xs font-semibold transition-colors lg:h-8 ${
+        done
+          ? className
+          : "border-line text-muted hover:border-muted hover:text-ink"
+      }`}
+    >
+      {done ? (
+        <CheckIcon size={14} />
+      ) : (
+        <span
+          aria-hidden
+          className="m-0.5 size-2.5 rounded-full border-[1.5px] border-current opacity-60"
+        />
+      )}
+      {label}
+    </button>
+  );
+}
+
 /** A person's note: one line until it is clicked, then all of it. */
 function Note({ text }: { text: string }) {
   const [open, setOpen] = useState(false);
@@ -864,6 +937,39 @@ function BarButton({
     >
       {children}
     </button>
+  );
+}
+
+const MARKS: { label: string; step: Step; done: boolean }[] = [
+  { label: "Printed", step: "printed", done: true },
+  { label: "Not printed", step: "printed", done: false },
+  { label: "Sent", step: "sent", done: true },
+  { label: "Not sent", step: "sent", done: false },
+];
+
+function MarkMenu({ onPick }: { onPick: (step: Step, done: boolean) => void }) {
+  return (
+    <details className="relative">
+      <summary className="inline-flex h-9 cursor-pointer list-none items-center gap-1.5 rounded-field px-3 font-medium text-white/85 transition-colors hover:bg-white/12 hover:text-white [&::-webkit-details-marker]:hidden">
+        <CheckIcon size={16} />
+        Mark as
+      </summary>
+      <div className="absolute bottom-full left-1/2 mb-2 w-44 -translate-x-1/2 rounded-card border border-line bg-surface p-2 text-ink shadow-paper">
+        {MARKS.map((mark) => (
+          <button
+            key={mark.label}
+            type="button"
+            onClick={(e) => {
+              e.currentTarget.closest("details")?.removeAttribute("open");
+              onPick(mark.step, mark.done);
+            }}
+            className={`block w-full rounded-md px-3 py-2 text-left hover:bg-blue-soft ${mark.done ? "font-medium" : "text-muted"}`}
+          >
+            {mark.label}
+          </button>
+        ))}
+      </div>
+    </details>
   );
 }
 

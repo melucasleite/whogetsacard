@@ -85,7 +85,7 @@ export default function PersonDialog({
   person: Person | null;
   groups: Group[];
   settings: Settings;
-  /** The year on screen: the one the "card is sent" box is about. */
+  /** The year on screen: the one the printed and sent boxes are about. */
   season: number;
   defaultCountry: string;
   onClose: (changed: boolean) => void;
@@ -97,6 +97,7 @@ export default function PersonDialog({
   const [newGroups, setNewGroups] = useState<string[]>([]);
   const [groupDraft, setGroupDraft] = useState("");
   const [notes, setNotes] = useState(person?.notes ?? "");
+  const [printed, setPrinted] = useState(person?.printed ?? false);
   const [sent, setSent] = useState(person?.sent ?? false);
   const [busy, setBusy] = useState<"" | "save" | "delete">("");
   const [error, setError] = useState("");
@@ -204,6 +205,7 @@ export default function PersonDialog({
         groupIds,
         notes,
         newGroups: pendingGroup ? [...newGroups, pendingGroup] : newGroups,
+        printed,
         sent,
         year: season,
       },
@@ -378,15 +380,26 @@ export default function PersonDialog({
             </span>
           </label>
 
-          <label className="flex items-center gap-2.5 text-sm font-medium">
-            <input
-              type="checkbox"
-              checked={sent}
-              onChange={(e) => setSent(e.target.checked)}
-              className="size-4 accent-(--blue)"
-            />
-            The {season} card is sent
-          </label>
+          <div className="flex flex-col gap-2.5">
+            <label className="flex items-center gap-2.5 text-sm font-medium">
+              <input
+                type="checkbox"
+                checked={printed}
+                onChange={(e) => setPrinted(e.target.checked)}
+                className="size-4 accent-(--blue)"
+              />
+              The {season} envelope is printed
+            </label>
+            <label className="flex items-center gap-2.5 text-sm font-medium">
+              <input
+                type="checkbox"
+                checked={sent}
+                onChange={(e) => setSent(e.target.checked)}
+                className="size-4 accent-(--blue)"
+              />
+              The {season} card is sent
+            </label>
+          </div>
         </div>
 
         <div className="flex flex-col gap-3 md:sticky md:top-0 md:self-start">

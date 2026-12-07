@@ -34,7 +34,7 @@ import {
   type Settings,
 } from "@/lib/people";
 import { projectPath } from "@/lib/projects";
-import { markSent, peopleForPrint, saveSettings } from "../people/actions";
+import { markPrinted, peopleForPrint, saveSettings } from "../people/actions";
 import { envelopesToPdf } from "./envelope-pdf";
 
 type State =
@@ -146,7 +146,7 @@ export default function PrintView({ project }: { project?: string }) {
 
   async function markAll() {
     setMarked("busy");
-    const result = await markSent(
+    const result = await markPrinted(
       people.map((p) => p.id),
       true,
       year || undefined,
@@ -241,7 +241,7 @@ export default function PrintView({ project }: { project?: string }) {
             {marked === "done" ? (
               <p className="flex items-center gap-2 font-medium">
                 <CheckIcon size={16} />
-                Marked as sent.
+                Marked as printed.
               </p>
             ) : (
               <>
@@ -254,13 +254,12 @@ export default function PrintView({ project }: { project?: string }) {
                 >
                   {marked === "busy"
                     ? "Marking…"
-                    : `Mark ${count === 1 ? "this card" : `all ${count}`} as sent`}
+                    : `Mark ${count === 1 ? "this one" : `all ${count}`} as printed`}
                 </button>
-                {year ? (
-                  <p className="mt-2 text-xs text-muted">
-                    Counts as a {year} card.
-                  </p>
-                ) : null}
+                <p className="mt-2 text-xs leading-relaxed text-muted">
+                  {year ? `Counts as a ${year} card. ` : ""}Mark them as sent in
+                  the address book once they are signed and in the post.
+                </p>
               </>
             )}
           </div>

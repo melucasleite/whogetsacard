@@ -16,6 +16,8 @@ export type Person = Address & {
   groupIds: string[];
   /** A reminder for whoever sends the card. It never goes on the envelope. */
   notes: string;
+  /** The envelope for the year on screen is printed. */
+  printed: boolean;
   /** The card for the year on screen has gone out. */
   sent: boolean;
 };
@@ -30,6 +32,8 @@ export type Summary = {
   /** Every year that has at least one card marked as sent, newest first. */
   seasons: number[];
   people: number;
+  /** Envelopes printed and cards sent, in that year. */
+  printed: number;
   sent: number;
   countries: { country: string; count: number }[];
   groups: Group[];
@@ -52,13 +56,27 @@ export const SORTS = {
 
 export type SortKey = keyof typeof SORTS;
 
+/**
+ * How far a card has come: the envelope is printed, the card is signed, then
+ * it is sent. Printed and sent are ticked separately, per person and year.
+ */
+export const CARD_FILTERS = {
+  "to-print": "Not printed yet",
+  printed: "Printed, not sent",
+  "not-sent": "Not sent yet",
+  sent: "Sent",
+} as const;
+
+export type CardFilter = "" | keyof typeof CARD_FILTERS;
+
 /** What the list is narrowed to. Lives in the URL so a view can be bookmarked. */
 export type Filters = {
   q: string;
   country: string;
   group: string;
   missingAddress: boolean;
-  sent: "" | "yes" | "no";
+  /** "to-print" leaves out a card that is already sent, printed or not. */
+  card: CardFilter;
   sort: SortKey;
   page: number;
   /** The year whose cards are on screen. 0 means this year. */
@@ -82,7 +100,11 @@ export function parseFilters(params: RawParams): Filters {
     return (Array.isArray(value) ? value[0] : value)?.trim() ?? "";
   };
   const sort = one("sort");
-  const sent = one("sent");
+  // Links from before envelopes were tracked say `sent=yes` or `sent=no`.
+  const legacy = one("sent");
+  const card =
+    one("card") ||
+    (legacy === "yes" ? "sent" : legacy === "no" ? "not-sent" : "");
   const country = one("country").toUpperCase();
   const group = one("group");
   return {
@@ -90,7 +112,7 @@ export function parseFilters(params: RawParams): Filters {
     country: /^[A-Z]{2}$/.test(country) ? country : "",
     group: UUID.test(group) ? group : "",
     missingAddress: one("address") === "missing",
-    sent: sent === "yes" || sent === "no" ? sent : "",
+    card: Object.hasOwn(CARD_FILTERS, card) ? (card as CardFilter) : "",
     sort: Object.hasOwn(SORTS, sort) ? (sort as SortKey) : "name",
     page: Math.max(1, Math.floor(Number(one("page"))) || 1),
     year: parseYear(one("year")),
@@ -105,7 +127,7 @@ export function filtersToQuery(filters: Filters, project?: string): string {
   if (filters.country) params.set("country", filters.country);
   if (filters.group) params.set("group", filters.group);
   if (filters.missingAddress) params.set("address", "missing");
-  if (filters.sent) params.set("sent", filters.sent);
+  if (filters.card) params.set("card", filters.card);
   if (filters.sort !== "name") params.set("sort", filters.sort);
   if (filters.page > 1) params.set("page", String(filters.page));
   if (filters.year) params.set("year", String(filters.year));
@@ -117,9 +139,9 @@ type Client = SupabaseClient<Database>;
 type ListRow = Database["public"]["Views"]["people_list"]["Row"];
 
 const COLUMNS =
-  "id,name,country,line1,line2,neighborhood,city,region,postal_code,notes,group_ids,sent,sent_seasons";
+  "id,name,country,line1,line2,neighborhood,city,region,postal_code,notes,group_ids,sent,sent_seasons,printed_seasons";
 
-/** `season` picks the year `sent` is about. Without it, this year. */
+/** `season` picks the year `printed` and `sent` are about. Without it, this year. */
 export function toPerson(row: Partial<ListRow>, season?: number): Person {
   return {
     id: row.id ?? "",
@@ -133,6 +155,7 @@ export function toPerson(row: Partial<ListRow>, season?: number): Person {
     postal_code: row.postal_code ?? "",
     groupIds: row.group_ids ?? [],
     notes: row.notes ?? "",
+    printed: (row.printed_seasons ?? []).includes(season ?? thisYear()),
     sent: season
       ? (row.sent_seasons ?? []).includes(season)
       : (row.sent ?? false),
@@ -175,8 +198,12 @@ function filtered(
   if (f.group) query = query.contains("group_ids", [f.group]);
   if (f.missingAddress)
     query = query.filter("line1", "match", "^[[:space:]]*$");
-  if (f.sent === "yes") query = query.contains("sent_seasons", [season]);
-  if (f.sent === "no") query = query.not("sent_seasons", "cs", `{${season}}`);
+  const year = `{${season}}`;
+  if (f.card === "sent") query = query.contains("sent_seasons", [season]);
+  if (f.card === "printed") query = query.contains("printed_seasons", [season]);
+  if (f.card === "to-print") query = query.not("printed_seasons", "cs", year);
+  if (f.card && f.card !== "sent")
+    query = query.not("sent_seasons", "cs", year);
   const sort = SORTS[f.sort];
   query = query.order(sort.column, { ascending: sort.ascending });
   if (sort.column !== "name_key") query = query.order("name_key");
