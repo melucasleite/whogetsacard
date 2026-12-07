@@ -11,6 +11,7 @@ import {
 } from "react";
 import { envelopeFonts } from "@/components/fonts";
 import {
+  ArrowUpIcon,
   CheckIcon,
   PencilIcon,
   PlusIcon,
@@ -62,6 +63,10 @@ const flag = (country: string) =>
   String.fromCodePoint(
     ...[...country].map((ch) => 0x1f1e6 + ch.charCodeAt(0) - 65),
   );
+
+// The wide-screen columns, shared by the header and the rows so they line up.
+const COLUMNS =
+  "md:grid-cols-[auto_minmax(0,1fr)_minmax(0,1.6fr)_9.5rem_5.75rem_auto]";
 
 const plural = (n: number, one: string, many = `${one}s`) =>
   `${n.toLocaleString("en")} ${n === 1 ? one : many}`;
@@ -517,78 +522,136 @@ export default function AddressBook({
               ) : null}
             </div>
 
-            <ul>
-              {rows.map((person) => (
-                <li
-                  key={person.id}
-                  className={`grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 border-b border-line px-4 py-3 last:border-b-0 md:grid-cols-[auto_minmax(0,1fr)_minmax(0,1.6fr)_9.5rem_5.75rem_auto] ${selected.has(person.id) ? "bg-blue-soft/50" : ""}`}
-                >
-                  <input
-                    type="checkbox"
-                    aria-label={`Select ${person.name}`}
-                    checked={selected.has(person.id)}
-                    onChange={() => toggle(person.id)}
-                    className="size-4 accent-(--blue)"
-                  />
-                  <div className="min-w-0">
-                    <button
-                      type="button"
-                      onClick={() => openPerson(person)}
-                      className="block max-w-full truncate text-left font-semibold underline-offset-4 hover:underline"
-                    >
-                      {person.name}
-                    </button>
-                    {person.groupIds.length ? (
-                      <div className="mt-1 flex flex-wrap gap-1.5">
-                        {person.groupIds.map((id) =>
-                          groupNames.has(id) ? (
-                            <span
-                              key={id}
-                              className="rounded-full bg-gold-soft px-2 py-0.5 text-xs font-medium text-gold"
-                            >
-                              {groupNames.get(id)}
-                            </span>
-                          ) : null,
-                        )}
-                      </div>
-                    ) : null}
+            <div role="table" aria-label="People">
+              {rows.length ? (
+                <div role="rowgroup" className="hidden md:block">
+                  <div
+                    role="row"
+                    className={`grid items-center gap-x-3 border-b border-line bg-bg px-4 py-1 text-sm font-semibold text-muted ${COLUMNS}`}
+                  >
+                    <div role="columnheader" className="w-4">
+                      <span className="sr-only">Select</span>
+                    </div>
+                    <SortHeader
+                      label="Name"
+                      asc="name"
+                      desc="name-desc"
+                      sort={view.sort}
+                      onSort={(sort) => go({ sort })}
+                    />
+                    <SortHeader
+                      label="Address"
+                      by="city"
+                      asc="city"
+                      desc="city-desc"
+                      sort={view.sort}
+                      onSort={(sort) => go({ sort })}
+                    />
+                    <SortHeader
+                      label="Country"
+                      asc="country"
+                      desc="country-desc"
+                      sort={view.sort}
+                      onSort={(sort) => go({ sort })}
+                    />
+                    <div role="columnheader" className="justify-self-end">
+                      {season} card
+                    </div>
+                    <div role="columnheader" className="w-9">
+                      <span className="sr-only">Edit</span>
+                    </div>
                   </div>
-                  <p className="col-span-2 col-start-2 row-start-2 mt-1 min-w-0 text-sm leading-snug md:col-span-1 md:col-start-3 md:row-start-1 md:mt-0">
-                    {formatOneLine(person) || "No address yet"}
-                  </p>
-                  {/* Its own column on a wide screen, its own line on a phone.
-                      The widths are fixed so the columns line up row to row. */}
-                  <p
-                    title={countryName(person.country)}
-                    className="col-span-2 col-start-2 row-start-3 min-w-0 truncate text-sm text-muted md:col-span-1 md:col-start-4 md:row-start-1"
+                </div>
+              ) : null}
+              <div role="rowgroup">
+                {rows.map((person) => (
+                  <div
+                    role="row"
+                    key={person.id}
+                    className={`grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 border-b border-line px-4 py-3 last:border-b-0 ${COLUMNS} ${selected.has(person.id) ? "bg-blue-soft/50" : ""}`}
                   >
-                    <span aria-hidden>{flag(person.country)} </span>
-                    {countryName(person.country)}
-                  </p>
-                  <button
-                    type="button"
-                    aria-pressed={person.sent}
-                    onClick={() => setSent(new Set([person.id]), !person.sent)}
-                    className={`col-start-3 row-start-1 inline-flex h-8 items-center gap-1.5 justify-self-end rounded-full border px-3 text-xs font-semibold transition-colors md:col-start-5 ${
-                      person.sent
-                        ? "border-blue bg-blue text-white"
-                        : "border-line text-muted hover:border-muted hover:text-ink"
-                    }`}
-                  >
-                    {person.sent ? <CheckIcon size={14} /> : null}
-                    {person.sent ? "Sent" : "Mark sent"}
-                  </button>
-                  <button
-                    type="button"
-                    aria-label={`Edit ${person.name}`}
-                    onClick={() => openPerson(person)}
-                    className="hidden size-9 place-items-center rounded-full text-muted transition-colors hover:bg-line/60 hover:text-ink md:grid"
-                  >
-                    <PencilIcon size={16} />
-                  </button>
-                </li>
-              ))}
-            </ul>
+                    <div role="cell" className="flex">
+                      <input
+                        type="checkbox"
+                        aria-label={`Select ${person.name}`}
+                        checked={selected.has(person.id)}
+                        onChange={() => toggle(person.id)}
+                        className="size-4 accent-(--blue)"
+                      />
+                    </div>
+                    <div role="cell" className="min-w-0">
+                      <button
+                        type="button"
+                        onClick={() => openPerson(person)}
+                        className="block max-w-full truncate text-left font-semibold underline-offset-4 hover:underline"
+                      >
+                        {person.name}
+                      </button>
+                      {person.groupIds.length ? (
+                        <div className="mt-1 flex flex-wrap gap-1.5">
+                          {person.groupIds.map((id) =>
+                            groupNames.has(id) ? (
+                              <span
+                                key={id}
+                                className="rounded-full bg-gold-soft px-2 py-0.5 text-xs font-medium text-gold"
+                              >
+                                {groupNames.get(id)}
+                              </span>
+                            ) : null,
+                          )}
+                        </div>
+                      ) : null}
+                    </div>
+                    <p
+                      role="cell"
+                      className="col-span-2 col-start-2 row-start-2 mt-1 min-w-0 text-sm leading-snug md:col-span-1 md:col-start-3 md:row-start-1 md:mt-0"
+                    >
+                      {formatOneLine(person) || "No address yet"}
+                    </p>
+                    {/* Its own column on a wide screen, its own line on a phone.
+                        The widths are fixed so the columns line up row to row. */}
+                    <p
+                      role="cell"
+                      title={countryName(person.country)}
+                      className="col-span-2 col-start-2 row-start-3 min-w-0 truncate text-sm text-muted md:col-span-1 md:col-start-4 md:row-start-1"
+                    >
+                      <span aria-hidden>{flag(person.country)} </span>
+                      {countryName(person.country)}
+                    </p>
+                    <div
+                      role="cell"
+                      className="col-start-3 row-start-1 flex justify-self-end md:col-start-5"
+                    >
+                      <button
+                        type="button"
+                        aria-pressed={person.sent}
+                        onClick={() =>
+                          setSent(new Set([person.id]), !person.sent)
+                        }
+                        className={`inline-flex h-8 items-center gap-1.5 rounded-full border px-3 text-xs font-semibold transition-colors ${
+                          person.sent
+                            ? "border-blue bg-blue text-white"
+                            : "border-line text-muted hover:border-muted hover:text-ink"
+                        }`}
+                      >
+                        {person.sent ? <CheckIcon size={14} /> : null}
+                        {person.sent ? "Sent" : "Mark sent"}
+                      </button>
+                    </div>
+                    <div role="cell" className="hidden md:block">
+                      <button
+                        type="button"
+                        aria-label={`Edit ${person.name}`}
+                        onClick={() => openPerson(person)}
+                        className="grid size-9 place-items-center rounded-full text-muted transition-colors hover:bg-line/60 hover:text-ink"
+                      >
+                        <PencilIcon size={16} />
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
 
             {total === 0 ? (
               <p className="px-4 py-14 text-center text-muted">
@@ -717,6 +780,45 @@ function Stat({
     <div className="rounded-card border border-line bg-surface px-6 py-5">
       <div className="text-sm font-medium text-muted">{label}</div>
       <div className="mt-2">{children}</div>
+    </div>
+  );
+}
+
+/** A column header that sorts by its column, and flips the order when it already does. */
+function SortHeader({
+  label,
+  by,
+  asc,
+  desc,
+  sort,
+  onSort,
+}: {
+  label: string;
+  /** What the column sorts by, when the label does not say. */
+  by?: string;
+  asc: SortKey;
+  desc: SortKey;
+  sort: SortKey;
+  onSort: (sort: SortKey) => void;
+}) {
+  const direction =
+    sort === asc ? "ascending" : sort === desc ? "descending" : "none";
+  const active = direction !== "none";
+  return (
+    <div role="columnheader" aria-sort={direction} className="min-w-0">
+      <button
+        type="button"
+        title={`Sort by ${by ?? label.toLowerCase()}`}
+        onClick={() => onSort(sort === asc ? desc : asc)}
+        className={`group -mx-1.5 inline-flex h-8 max-w-full items-center gap-1 rounded-md px-1.5 font-semibold transition-colors hover:text-ink ${active ? "text-ink" : ""}`}
+      >
+        <span className="truncate">{label}</span>
+        {by ? <span className="sr-only">, by {by}</span> : null}
+        <ArrowUpIcon
+          size={14}
+          className={`shrink-0 transition ${direction === "descending" ? "rotate-180" : ""} ${active ? "" : "opacity-0 group-hover:opacity-50 group-focus-visible:opacity-50"}`}
+        />
+      </button>
     </div>
   );
 }

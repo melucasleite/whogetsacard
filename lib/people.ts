@@ -37,7 +37,13 @@ export const SORTS = {
   newest: { label: "Newest first", column: "created_at", ascending: false },
   oldest: { label: "Oldest first", column: "created_at", ascending: true },
   country: { label: "Country", column: "country", ascending: true },
-  city: { label: "City", column: "city", ascending: true },
+  "country-desc": {
+    label: "Country, reversed",
+    column: "country",
+    ascending: false,
+  },
+  city: { label: "City, A to Z", column: "city", ascending: true },
+  "city-desc": { label: "City, Z to A", column: "city", ascending: false },
 } as const;
 
 export type SortKey = keyof typeof SORTS;
