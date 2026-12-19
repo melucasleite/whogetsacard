@@ -6,6 +6,7 @@ import { UUID } from "@/lib/projects";
 
 export const PAGE_SIZE = 25;
 
+export const MESSAGE_MAX = 2000;
 export const NOTES_MAX = 500;
 
 /** sessionStorage key: the address book leaves the ids to print here. */
@@ -18,6 +19,9 @@ export type Person = Address & {
   notes: string;
   /** The envelope for the year on screen is printed. */
   printed: boolean;
+  signed: boolean;
+  signer: string;
+  message: string;
   /** The card for the year on screen has gone out. */
   sent: boolean;
 };
@@ -29,11 +33,13 @@ export type Summary = {
   season: number;
   /** This year. */
   current: number;
-  /** Every year that has at least one card marked as sent, newest first. */
+  /** Every year that has at least one card or draft, newest first. */
   seasons: number[];
   people: number;
-  /** Envelopes printed and cards sent, in that year. */
+  /** Envelopes printed and cards signed or sent, in that year. */
   printed: number;
+  signed: number;
+  signers: string[];
   sent: number;
   countries: { country: string; count: number }[];
   groups: Group[];
@@ -58,11 +64,13 @@ export type SortKey = keyof typeof SORTS;
 
 /**
  * How far a card has come: the envelope is printed, the card is signed, then
- * it is sent. Printed and sent are ticked separately, per person and year.
+ * it is sent. All three steps are ticked separately, per person and year.
  */
 export const CARD_FILTERS = {
   "to-print": "Not printed yet",
   printed: "Printed, not sent",
+  signed: "Signed, not sent",
+  "to-sign": "Not signed yet",
   "not-sent": "Not sent yet",
   sent: "Sent",
 } as const;
@@ -139,11 +147,16 @@ type Client = SupabaseClient<Database>;
 type ListRow = Database["public"]["Views"]["people_list"]["Row"];
 
 const COLUMNS =
-  "id,name,country,line1,line2,neighborhood,city,region,postal_code,notes,group_ids,sent,sent_seasons,printed_seasons";
+  "id,name,country,line1,line2,neighborhood,city,region,postal_code,notes,group_ids,sent,sent_seasons,printed_seasons,signed_seasons,cards";
 
-/** `season` picks the year `printed` and `sent` are about. Without it, this year. */
+/** `season` picks the year for the card details and all three steps. Without it, this year. */
 export function toPerson(row: Partial<ListRow>, season?: number): Person {
+  const year = season || thisYear();
+  const card = row.cards?.[year];
   return {
+    signed: row.signed_seasons?.includes(year) ?? false,
+    signer: card?.signer ?? "",
+    message: card?.message ?? "",
     id: row.id ?? "",
     name: row.name ?? "",
     country: row.country ?? "US",
@@ -155,7 +168,7 @@ export function toPerson(row: Partial<ListRow>, season?: number): Person {
     postal_code: row.postal_code ?? "",
     groupIds: row.group_ids ?? [],
     notes: row.notes ?? "",
-    printed: (row.printed_seasons ?? []).includes(season ?? thisYear()),
+    printed: (row.printed_seasons ?? []).includes(year),
     sent: season
       ? (row.sent_seasons ?? []).includes(season)
       : (row.sent ?? false),
@@ -200,6 +213,8 @@ function filtered(
     query = query.filter("line1", "match", "^[[:space:]]*$");
   const year = `{${season}}`;
   if (f.card === "sent") query = query.contains("sent_seasons", [season]);
+  if (f.card === "signed") query = query.contains("signed_seasons", [season]);
+  if (f.card === "to-sign") query = query.not("signed_seasons", "cs", year);
   if (f.card === "printed") query = query.contains("printed_seasons", [season]);
   if (f.card === "to-print") query = query.not("printed_seasons", "cs", year);
   if (f.card && f.card !== "sent")

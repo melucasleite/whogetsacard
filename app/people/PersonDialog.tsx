@@ -12,6 +12,7 @@ import { lookupPostalCode, type AddressPatch } from "@/lib/address/lookup";
 import { COUNTRIES, formSpec, type FormSpec } from "@/lib/address/rules";
 import {
   NOTES_MAX,
+  MESSAGE_MAX,
   type Group,
   type Person,
   type Settings,
@@ -74,6 +75,8 @@ export default function PersonDialog({
   project,
   onInvite,
   groups,
+  signers,
+  onDeleted,
   settings,
   season,
   defaultCountry,
@@ -84,8 +87,10 @@ export default function PersonDialog({
   /** The person to edit, or null to add someone. */
   person: Person | null;
   groups: Group[];
+  signers: string[];
+  onDeleted: (id: string) => void;
   settings: Settings;
-  /** The year on screen: the one the printed and sent boxes are about. */
+  /** The year on screen: the one the card details are about. */
   season: number;
   defaultCountry: string;
   onClose: (changed: boolean) => void;
@@ -97,6 +102,17 @@ export default function PersonDialog({
   const [newGroups, setNewGroups] = useState<string[]>([]);
   const [groupDraft, setGroupDraft] = useState("");
   const [notes, setNotes] = useState(person?.notes ?? "");
+  const [signed, setSigned] = useState(person?.signed ?? false);
+  const signerChoices = Array.from(
+    new Map(
+      [...signers, "Lucas", "Mikaela"].map((name) => [
+        name.toLowerCase(),
+        name,
+      ]),
+    ).values(),
+  );
+  const [signer, setSigner] = useState(person?.signer ?? "");
+  const [message, setMessage] = useState(person?.message ?? "");
   const [printed, setPrinted] = useState(person?.printed ?? false);
   const [sent, setSent] = useState(person?.sent ?? false);
   const [busy, setBusy] = useState<"" | "save" | "delete">("");
@@ -206,6 +222,9 @@ export default function PersonDialog({
         notes,
         newGroups: pendingGroup ? [...newGroups, pendingGroup] : newGroups,
         printed,
+        signed,
+        signer,
+        message,
         sent,
         year: season,
       },
@@ -233,6 +252,7 @@ export default function PersonDialog({
       setBusy("");
       return;
     }
+    onDeleted(person.id);
     onClose(true);
   }
 
@@ -380,6 +400,53 @@ export default function PersonDialog({
             </span>
           </label>
 
+          <fieldset className="flex flex-col gap-2">
+            <legend className="text-sm font-medium">
+              Who signs the {season} card?
+            </legend>
+            <div className="mt-2 flex flex-wrap items-center gap-2">
+              {signerChoices.map((name) => {
+                const active = signer === name;
+                return (
+                  <button
+                    type="button"
+                    key={name}
+                    aria-pressed={active}
+                    onClick={() => setSigner(active ? "" : name)}
+                    className={`min-h-8 max-w-full break-words rounded-full border px-3 text-sm transition-colors ${active ? "border-blue bg-blue text-white" : "border-line bg-surface text-ink hover:border-muted"}`}
+                  >
+                    {name}
+                  </button>
+                );
+              })}
+            </div>
+            <input
+              className="field"
+              aria-label="Signer name"
+              placeholder="Add a new signer"
+              maxLength={60}
+              value={signer}
+              onChange={(e) => setSigner(e.target.value)}
+            />
+            <span className="text-xs text-muted">
+              Saving a new name makes it available for other cards.
+            </span>
+          </fieldset>
+          <label className="flex flex-col gap-1.5 text-sm font-medium">
+            Card message ({season})
+            <textarea
+              className="field h-auto min-h-24 resize-y py-2.5 leading-snug"
+              rows={4}
+              maxLength={MESSAGE_MAX}
+              value={message}
+              onChange={(e) => setMessage(e.target.value)}
+              placeholder="Write a personal message…"
+            />
+            <span className="text-xs font-normal text-muted">
+              Only this text prints in the message job. Leave room for a
+              handwritten signature.
+            </span>
+          </label>
           <div className="flex flex-col gap-2.5">
             <label className="flex items-center gap-2.5 text-sm font-medium">
               <input
@@ -389,6 +456,15 @@ export default function PersonDialog({
                 className="size-4 accent-(--blue)"
               />
               The {season} envelope is printed
+            </label>
+            <label className="flex items-center gap-2.5 text-sm font-medium">
+              <input
+                type="checkbox"
+                checked={signed}
+                onChange={(e) => setSigned(e.target.checked)}
+                className="size-4 accent-(--blue)"
+              />
+              The {season} card is signed
             </label>
             <label className="flex items-center gap-2.5 text-sm font-medium">
               <input

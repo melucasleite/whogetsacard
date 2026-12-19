@@ -43,7 +43,13 @@ type State =
   | { kind: "error"; message: string }
   | { kind: "ready"; people: Person[] };
 
-export default function PrintView({ project }: { project?: string }) {
+export default function PrintView({
+  project,
+  messages,
+}: {
+  project?: string;
+  messages: boolean;
+}) {
   const [state, setState] = useState<State>({ kind: "loading" });
   const [settings, setSettings] = useState<Settings>(DEFAULT_SETTINGS);
   const [printed, setPrinted] = useState(false);
@@ -68,7 +74,7 @@ export default function PrintView({ project }: { project?: string }) {
       const { ids } = saved;
       if (!Array.isArray(ids) || ids.length === 0) return { kind: "empty" };
       if (!cancelled) setYear(parseYear(saved.year));
-      const result = await peopleForPrint(ids, project);
+      const result = await peopleForPrint(ids, project, parseYear(saved.year));
       if (!result.ok) return { kind: "error", message: result.error };
       if (!cancelled) setSettings(result.data.settings);
       return result.data.people.length
@@ -85,7 +91,7 @@ export default function PrintView({ project }: { project?: string }) {
 
   // Open the print dialog as soon as the envelopes and their fonts are ready.
   useEffect(() => {
-    if (state.kind !== "ready" || opened.current) return;
+    if (messages || state.kind !== "ready" || opened.current) return;
     opened.current = true;
     let cancelled = false;
     document.fonts.ready.then(() => {
@@ -94,7 +100,7 @@ export default function PrintView({ project }: { project?: string }) {
     return () => {
       cancelled = true;
     };
-  }, [state.kind]);
+  }, [state.kind, messages]);
 
   useEffect(() => {
     const done = () => setPrinted(true);
@@ -115,7 +121,7 @@ export default function PrintView({ project }: { project?: string }) {
       <div className="mx-auto max-w-md px-5 pt-[18vh] text-center">
         <p className="font-display text-3xl font-semibold tracking-tight">
           {state.kind === "loading"
-            ? "Getting the envelopes ready…"
+            ? "Getting ready to print…"
             : state.kind === "empty"
               ? "Nothing to print yet"
               : "That didn't load"}
@@ -124,7 +130,7 @@ export default function PrintView({ project }: { project?: string }) {
           <>
             <p className="mt-3 leading-relaxed text-muted">
               {state.kind === "empty"
-                ? "Tick the people you want in your address book, then press Print envelopes."
+                ? "Tick the people you want in your address book, then choose a print job."
                 : state.message}
             </p>
             <Link href={projectPath(project)} className="btn btn-primary mt-7">
@@ -137,6 +143,48 @@ export default function PrintView({ project }: { project?: string }) {
   }
 
   const { people } = state;
+  if (messages) {
+    const cards = people.filter((p) => p.message.trim());
+    return (
+      <div className="mx-auto max-w-3xl p-6 print:max-w-none print:p-0">
+        <header className="no-print mb-6">
+          <Link
+            className="text-blue"
+            href={projectPath(project) + (project ? "&" : "?") + "year=" + year}
+          >
+            ← Address book
+          </Link>
+          <h1 className="mt-6 font-display text-3xl">Card messages · {year}</h1>
+          <p className="my-3">
+            {cards.length} of {people.length} selected cards have messages. Each
+            message starts on a new page. Names and signer labels stay off the
+            page.
+          </p>
+          <button
+            className="btn btn-primary"
+            disabled={!cards.length}
+            onClick={() => window.print()}
+          >
+            Print messages
+          </button>
+        </header>
+        {cards.map((p) => (
+          <article
+            key={p.id}
+            className="mb-5 rounded-card bg-white p-6 print:mb-0 print:break-before-page print:first-of-type:break-before-auto print:p-0"
+          >
+            <h2 className="no-print mb-4 text-sm text-muted">
+              {p.name}
+              {p.signer && " · Signer: " + p.signer}
+            </h2>
+            <p className="whitespace-pre-wrap font-display text-xl leading-relaxed [overflow-wrap:anywhere]">
+              {p.message}
+            </p>
+          </article>
+        ))}
+      </div>
+    );
+  }
   const count = people.length;
   const size: EnvelopeSize = {
     width: settings.envelope_width,

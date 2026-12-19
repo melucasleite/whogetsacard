@@ -1,5 +1,6 @@
 "use client";
 
+import { useSelection } from "./useSelection";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -52,6 +53,7 @@ import {
   deletePeople,
   markPrinted,
   markSent,
+  markSigned,
   selectAllIds,
   type Result,
 } from "./actions";
@@ -70,16 +72,17 @@ const flag = (country: string) =>
 
 // The wide-screen columns, shared by the header and the rows so they line up.
 const COLUMNS =
-  "md:grid-cols-[auto_minmax(0,1fr)_minmax(0,1.6fr)_9.5rem_5.75rem_auto] lg:grid-cols-[auto_minmax(0,1fr)_minmax(0,1.6fr)_9.5rem_10.5rem_auto]";
+  "md:grid-cols-[auto_minmax(0,1fr)_minmax(0,1.6fr)_9.5rem_5.75rem_auto] lg:grid-cols-[auto_minmax(0,1fr)_minmax(0,1.6fr)_9.5rem_16rem_auto]";
 
-/** The two steps of a card that are tracked: the envelope, then the post. */
-type Step = "printed" | "sent";
+/** Independent milestones for each year. */
+type Step = "printed" | "signed" | "sent";
 
 const plural = (n: number, one: string, many = `${one}s`) =>
   `${n.toLocaleString("en")} ${n === 1 ? one : many}`;
 
 export default function AddressBook({
   email,
+  selectionKey,
   project,
   projects,
   summary,
@@ -89,6 +92,7 @@ export default function AddressBook({
   settings,
 }: {
   email: string | null;
+  selectionKey: string;
   project?: string;
   projects: ProjectChoice[];
   summary: Summary;
@@ -99,7 +103,7 @@ export default function AddressBook({
 }) {
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
-  const [selected, setSelected] = useState<Set<string>>(() => new Set());
+  const [selected, setSelected] = useSelection(selectionKey);
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const [notice, setNotice] = useState("");
   // A plain remark, where `notice` is something that went wrong.
@@ -158,10 +162,16 @@ export default function AddressBook({
   );
   const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
   const first = (filters.page - 1) * PAGE_SIZE + 1;
-  const allSelected =
-    total > 0 &&
-    selected.size >= total &&
-    rows.every((p) => selected.has(p.id));
+  const onPage = rows.filter((p) => selected.has(p.id)).length;
+  const pageChecked = rows.length > 0 && onPage === rows.length;
+  function togglePage() {
+    setSelected((current) => {
+      for (const row of rows)
+        if (pageChecked) current.delete(row.id);
+        else current.add(row.id);
+      return current;
+    });
+  }
 
   function toggle(id: string) {
     setSelected((current) => {
@@ -192,7 +202,7 @@ export default function AddressBook({
   }
 
   // Everyone the filters match whose card for the year on screen still needs
-  // a step, on every page. It replaces the selection: "to-print" are the ones
+  // a step, on every page. It adds to the selection: "to-print" are the ones
   // to print, "not-sent" the ones still to go out.
   function selectWaiting(card: "to-print" | "not-sent") {
     startTransition(async () => {
@@ -200,7 +210,7 @@ export default function AddressBook({
       setInfo("");
       const result = await selectAllIds({ ...filters, card }, project);
       if (!result.ok) return setNotice(result.error);
-      setSelected(new Set(result.data));
+      setSelected((current) => new Set([...current, ...result.data]));
       if (result.data.length === 0) {
         setInfo(
           `Everyone ${filtering ? "who matches " : ""}already has a ${season} ${card === "to-print" ? "envelope printed or a card sent" : "card"}.`,
@@ -212,7 +222,12 @@ export default function AddressBook({
   function setStep(ids: Set<string>, step: Step, done: boolean) {
     startTransition(async () => {
       setOptimisticStep({ ids, step, done });
-      const mark = step === "printed" ? markPrinted : markSent;
+      const mark =
+        step === "printed"
+          ? markPrinted
+          : step === "signed"
+            ? markSigned
+            : markSent;
       await run(mark([...ids], done, season, project));
     });
   }
@@ -226,12 +241,15 @@ export default function AddressBook({
     });
   }
 
-  function print() {
+  function print(messages = false) {
     sessionStorage.setItem(
       PRINT_KEY,
       JSON.stringify({ ids: [...selected], year: season }),
     );
-    router.push(project ? `/print?project=${project}` : "/print");
+    const params = new URLSearchParams();
+    if (project) params.set("project", project);
+    if (messages) params.set("job", "messages");
+    router.push("/print" + (params.size ? "?" + params : ""));
   }
 
   function openPerson(person: Person | null) {
@@ -317,6 +335,7 @@ export default function AddressBook({
                 {summary.printed > 0
                   ? ` · ${summary.printed.toLocaleString("en")} printed`
                   : ""}
+                {` · ${summary.signed} signed`}
               </span>
             </p>
             <div
@@ -483,15 +502,13 @@ export default function AddressBook({
             <div className="flex min-h-12 flex-wrap items-center gap-x-3 gap-y-1 border-b border-line bg-gold-soft/45 px-4 py-2 text-sm">
               <input
                 type="checkbox"
-                aria-label={`Select all ${plural(total, "person", "people")}`}
-                checked={allSelected}
+                aria-label="Select everyone on this page"
+                checked={pageChecked}
                 ref={(el) => {
-                  if (el) el.indeterminate = selected.size > 0 && !allSelected;
+                  if (el) el.indeterminate = onPage > 0 && !pageChecked;
                 }}
                 disabled={total === 0}
-                onChange={() =>
-                  allSelected ? setSelected(new Set()) : selectAll()
-                }
+                onChange={togglePage}
                 className="size-4 accent-(--blue)"
               />
               <span className="text-muted">
@@ -499,7 +516,7 @@ export default function AddressBook({
                   ? "Nobody matches"
                   : `${first.toLocaleString("en")}–${Math.min(total, first + rows.length - 1).toLocaleString("en")} of ${plural(total, "person", "people")}`}
               </span>
-              {total > 0 && !allSelected ? (
+              {total > 0 && (!pageChecked || total > rows.length) ? (
                 <button
                   type="button"
                   onClick={selectAll}
@@ -613,6 +630,11 @@ export default function AddressBook({
                       >
                         {person.name}
                       </button>
+                      {person.signer && (
+                        <p className="text-xs text-muted break-words">
+                          Signer · {person.signer}
+                        </p>
+                      )}
                       {person.groupIds.length ? (
                         <div className="mt-1 flex flex-wrap gap-1.5">
                           {person.groupIds.map((id) =>
@@ -665,6 +687,19 @@ export default function AddressBook({
                         }
                       />
                       <StepToggle
+                        label="Signed"
+                        hint={`the ${season} card for ${person.name} as signed`}
+                        done={person.signed}
+                        onChange={(done) =>
+                          setStep(new Set([person.id]), "signed", done)
+                        }
+                        className={
+                          person.signed
+                            ? "border-blue/40 bg-blue-soft text-blue"
+                            : ""
+                        }
+                      />
+                      <StepToggle
                         label="Sent"
                         hint={`the ${season} card for ${person.name} as sent`}
                         done={person.sent}
@@ -708,16 +743,21 @@ export default function AddressBook({
         <div className="fixed inset-x-0 bottom-5 z-20 flex justify-center px-4">
           <div className="flex max-w-full flex-wrap items-center justify-center gap-2 rounded-2xl border border-line bg-ink px-4 py-2.5 text-sm text-white shadow-paper">
             <span className="px-1 font-semibold">
-              {selected.size.toLocaleString("en")} selected
+              {selected.size.toLocaleString("en")} selected{" "}
+              {selected.size > onPage && `· ${selected.size - onPage} off page`}
             </span>
             <button
               type="button"
-              onClick={print}
+              onClick={() => print()}
               className="btn h-9 bg-white text-ink hover:bg-gold-soft"
             >
               <PrinterIcon size={16} />
               Print envelopes
             </button>
+            <BarButton onClick={() => print(true)}>
+              <PrinterIcon size={16} />
+              Print messages
+            </BarButton>
             <MarkMenu
               onPick={(step, done) => setStep(new Set(selected), step, done)}
             />
@@ -743,6 +783,13 @@ export default function AddressBook({
           <PersonDialog
             key={dialog.person?.id ?? "new"}
             person={dialog.person}
+            signers={summary.signers}
+            onDeleted={(id) =>
+              setSelected((current) => {
+                current.delete(id);
+                return current;
+              })
+            }
             project={project}
             onInvite={
               !project && dialog.person
@@ -943,6 +990,8 @@ function BarButton({
 const MARKS: { label: string; step: Step; done: boolean }[] = [
   { label: "Printed", step: "printed", done: true },
   { label: "Not printed", step: "printed", done: false },
+  { label: "Signed", step: "signed", done: true },
+  { label: "Not signed", step: "signed", done: false },
   { label: "Sent", step: "sent", done: true },
   { label: "Not sent", step: "sent", done: false },
 ];

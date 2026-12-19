@@ -27,7 +27,7 @@ The hosted copy is at **https://whogetsacard.com**. Anyone can make an account, 
 - **Address requests.** Use Collect an address for a new person or Request updated address when editing someone. The recipient receives a one-time link to an address form in the destination country’s language when a translation is available. You can choose another supported language before creating the link. The page behind the link says it is for this year’s holiday card, who it is from and who it is for, and a link pasted into a chat previews with the sender’s name.
 - **Shared address books.** Create a one-time signup link under Users. New and existing users can join as editors and switch between shared projects and their own address book. Use Invites to see when recipients accept and submit addresses or teammates join. Unused links expire after 30 days and can be revoked.
 - **Excel import.** Download the template from the Import dialog, fill in one person per row, and choose the file. A spreadsheet you already keep works as well if its first row names the columns, in English, Portuguese or Spanish. Country names (`Brasil`, `USA`), full state names and ZIP codes that lost their leading zero are sorted out on the way in, and people you already have are skipped.
-- **Printed, then sent.** A card goes out in three steps: print the envelope, sign the card, send it. Each person has two ticks for the year, Printed and Sent, kept separately. The print screen offers to mark what it printed; Sent you tick when the card is in the post. The card filter finds who is not printed yet, who is printed but not sent, who is not sent yet and who is done.
+- **Printed, Signed, Sent.** Track each step independently for each recipient and year. Filter by progress, assign a signer, and print personalized messages separately from envelopes.
 - **Groups.** Family, Friends, Work, whatever you like. Optional, and a person can be in several.
 - **Select all means all.** It selects everyone who matches the current filters across every page. Select not printed does the same for everyone with no envelope printed and no card sent that year, and Select not sent for everyone still waiting on a card.
 - **A year at a time.** Cards are counted per calendar year. Pick a past year to see, or fix, who got a card then.
@@ -127,3 +127,25 @@ supabase/migrations/ tables, row-level security, SQL functions
 ## License
 
 [MIT](LICENSE). The address rules in `lib/address/rules.json` come from libaddressinput (CC-BY 4.0). Street suggestions are © OpenStreetMap contributors.
+
+## Card signing and message printing
+
+Apply `20261219000000_card_details.sql` with the other migrations **before** deploying the application. Existing Printed and Sent flags are preserved. Signed starts unchecked because a historical signature is unknown.
+
+Open a recipient to choose Lucas, Mikaela or enter a reusable signer, and write a message for the selected year. The Printed, Signed and Sent switches are independent. Print messages opens a preview with a separate page for each nonblank message. Choose the paper size in the browser print dialog. Only the message prints. Names, signer labels, addresses and private notes stay out of that job.
+
+Selections stay in the tab for each user, project and year. The header checkbox affects the visible page. Select all adds all matches across pages. Clear removes the entire selection.
+
+### Local integration and browser tests
+
+Use Node 24 and Poppler (`pdftotext`), then run `yarn install --frozen-lockfile` and `npm ci --prefix tests`. The browser tests run a local production build against an isolated Supabase HTTP fixture backed by PGlite. The fixture simulates authentication and the subset of PostgREST routes used by the tests. Database tests run the migrations, SQL functions and access policies directly. No hosted keys are needed.
+
+```sh
+export NEXT_PUBLIC_SUPABASE_URL=http://127.0.0.1:54888
+export NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=test
+yarn lint && yarn next typegen && yarn typecheck && yarn test
+node --test tests/cards.test.mjs
+yarn build
+tests/node_modules/.bin/playwright install chromium --only-shell
+tests/node_modules/.bin/playwright test -c tests/playwright.config.mjs
+```
