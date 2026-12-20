@@ -253,6 +253,8 @@ export type Database = {
           neighborhood: string | null
           notes: string | null
           postal_code: string | null
+          cards: Record<string, {signer:string; message:string}> | null
+          signed_seasons: number[] | null
           printed_seasons: number[] | null
           region: string | null
           search: string | null
@@ -275,6 +277,8 @@ export type Database = {
           neighborhood?: string | null
           notes?: string | null
           postal_code?: string | null
+          cards?: never
+          signed_seasons?: never
           printed_seasons?: never
           region?: string | null
           search?: string | null
@@ -296,6 +300,8 @@ export type Database = {
           neighborhood?: string | null
           notes?: string | null
           postal_code?: string | null
+          cards?: never
+          signed_seasons?: never
           printed_seasons?: never
           region?: string | null
           search?: string | null
@@ -367,6 +373,8 @@ export type Database = {
           neighborhood: string | null
           notes: string | null
           postal_code: string | null
+          cards: Record<string, {signer:string; message:string}> | null
+          signed_seasons: number[] | null
           printed_seasons: number[] | null
           region: string | null
           search: string | null
@@ -415,6 +423,14 @@ export type Database = {
         }
         Returns: undefined
       }
+      project_save_card: {
+        Args: { project: string; recipient: string; for_season: number; signer_name: string; body: string; is_printed: boolean; is_signed: boolean; is_sent: boolean }
+        Returns: undefined
+      }
+      project_mark_signed: {
+        Args: { project: string; ids: string[]; signed: boolean; for_season?: number }
+        Returns: undefined
+      }
       project_mark_sent: {
         Args: {
           for_season?: number
@@ -439,6 +455,8 @@ export type Database = {
           neighborhood: string | null
           notes: string | null
           postal_code: string | null
+          cards: Record<string, {signer:string; message:string}> | null
+          signed_seasons: number[] | null
           printed_seasons: number[] | null
           region: string | null
           search: string | null

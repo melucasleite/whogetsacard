@@ -6,7 +6,7 @@ import { envelopeFonts } from "@/components/fonts";
 import PrintView from "./PrintView";
 
 export const metadata: Metadata = {
-  title: "Print envelopes",
+  title: "Print cards",
   robots: { index: false, follow: false },
 };
 
@@ -23,11 +23,17 @@ export default function PrintPage({ searchParams }: PageProps<"/print">) {
 async function PrintProject({
   searchParams,
 }: Pick<PageProps<"/print">, "searchParams">) {
-  const { project } = await searchParams;
+  const { project, job } = await searchParams;
   if (
     project !== undefined &&
     (typeof project !== "string" || !UUID.test(project))
   )
     notFound();
-  return <PrintView key={project ?? "personal"} project={project} />;
+  return (
+    <PrintView
+      key={(project ?? "personal") + String(job)}
+      messages={job === "messages"}
+      project={project}
+    />
+  );
 }

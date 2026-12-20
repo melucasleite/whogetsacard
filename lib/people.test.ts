@@ -10,7 +10,7 @@ describe("the card filter", () => {
   });
 
   it("ignores a step it does not know", () => {
-    expect(parseFilters({ card: "signed" }).card).toBe("");
+    expect(parseFilters({ card: "unknown" }).card).toBe("");
     expect(parseFilters({ card: "constructor" }).card).toBe("");
     expect(parseFilters({}).card).toBe("");
   });
@@ -42,5 +42,43 @@ describe("a person from a row of the list", () => {
     const now = { printed_seasons: [thisYear()], sent: true };
     expect(toPerson(now)).toMatchObject({ printed: true, sent: true });
     expect(toPerson({})).toMatchObject({ printed: false, sent: false });
+  });
+});
+
+describe("seasonal card details", () => {
+  it.each(["signed", "to-sign"])("preserves the %s filter in links", (card) => {
+    expect(filtersToQuery(parseFilters({ card, year: "2026" }))).toBe(
+      `?card=${card}&year=2026`,
+    );
+  });
+  const row = {
+    cards: {
+      2025: { signer: "Lucas", message: "Dear Ana,\nHappy holidays!" },
+      2026: { signer: "Mikaela", message: "Another year!" },
+    },
+    signed_seasons: [2025],
+    notes: "Private",
+  };
+  it("keeps the year and the message together", () => {
+    expect(toPerson(row, 2025)).toMatchObject({
+      ...row.cards[2025],
+      signed: true,
+      sent: false,
+    });
+    expect(toPerson(row, 2026)).toMatchObject({
+      ...row.cards[2026],
+      signed: false,
+    });
+  });
+  it("never defaults a new message to notes or last year's text", () => {
+    expect(toPerson(row, 2027)).toMatchObject({
+      signer: "",
+      message: "",
+      signed: false,
+      notes: "Private",
+    });
+  });
+  it("does not infer a signature from an existing sent flag", () => {
+    expect(toPerson({ sent: true }).signed).toBe(false);
   });
 });

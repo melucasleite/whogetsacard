@@ -7,6 +7,8 @@ import { DEFAULT_SIZE, cleanSide } from "@/lib/envelopes";
 import { personKey } from "@/lib/import";
 import {
   NOTES_MAX,
+  MESSAGE_MAX,
+  thisYear,
   getSettings,
   listIds,
   parseFilters,
@@ -101,6 +103,9 @@ export type PersonInput = Address & {
   /** Names of groups to create and put this person in. */
   newGroups: string[];
   printed: boolean;
+  signed: boolean;
+  signer: string;
+  message: string;
   sent: boolean;
   /** The year `printed` and `sent` are about. Left out, it is this year. */
   year?: number;
@@ -185,18 +190,17 @@ export async function savePerson(
     if (error) return fail(error.message);
   }
 
-  const printed = await supabase.rpc("project_mark_printed", {
+  const { error } = await supabase.rpc("project_save_card", {
     project,
-    ids: [id],
-    printed: Boolean(input.printed),
-    ...season(input.year),
-  });
-  if (printed.error) return fail(printed.error.message);
-  const { error } = await supabase.rpc("project_mark_sent", {
-    project,
-    ids: [id],
-    sent: Boolean(input.sent),
-    ...season(input.year),
+    recipient: id,
+    for_season: parseYear(input.year) || thisYear(),
+    signer_name: text(input.signer, 60),
+    body: String(input.message ?? "")
+      .trim()
+      .slice(0, MESSAGE_MAX),
+    is_printed: Boolean(input.printed),
+    is_signed: Boolean(input.signed),
+    is_sent: Boolean(input.sent),
   });
   if (error) return fail(error.message);
 
@@ -234,6 +238,26 @@ export async function markPrinted(
     project,
     ids: uuids(ids),
     printed: Boolean(printed),
+    ...season(year),
+  });
+  if (error) return fail(error.message);
+  refresh();
+  return done(null);
+}
+
+export async function markSigned(
+  ids: string[],
+  signed: boolean,
+  year?: number,
+  requested?: string,
+): Promise<Result> {
+  const access = await session(requested);
+  if (access.error !== undefined) return fail(access.error);
+  const { supabase, project } = access;
+  const { error } = await supabase.rpc("project_mark_signed", {
+    project,
+    ids: uuids(ids),
+    signed: Boolean(signed),
     ...season(year),
   });
   if (error) return fail(error.message);
@@ -464,6 +488,7 @@ export async function selectAllIds(
 export async function peopleForPrint(
   ids: string[],
   requested?: string,
+  year?: number,
 ): Promise<Result<{ people: Person[]; settings: Settings }>> {
   const access = await session(requested);
   if (access.error !== undefined) return fail(access.error);
@@ -473,7 +498,12 @@ export async function peopleForPrint(
     getSettings(supabase, project),
   ]);
   if (rows.error) return fail(rows.error.message);
-  return done({ people: (rows.data ?? []).map(toPerson), settings });
+  return done({
+    people: (rows.data ?? []).map((row) =>
+      toPerson(row, parseYear(year) || thisYear()),
+    ),
+    settings,
+  });
 }
 
 export async function saveSettings(

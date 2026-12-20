@@ -75,7 +75,8 @@ async function Book({
 
   return (
     <AddressBook
-      key={projectId}
+      key={projectId + summary.season}
+      selectionKey={user.id + ":" + projectId + ":" + summary.season}
       email={user.email}
       project={project}
       projects={projects}
