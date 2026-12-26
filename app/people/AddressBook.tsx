@@ -31,6 +31,7 @@ import {
   CARD_FILTERS,
   PAGE_SIZE,
   PRINT_KEY,
+  MESSAGE_PRINT_KEY,
   SORTS,
   filtersToQuery,
   type CardFilter,
@@ -40,6 +41,8 @@ import {
   type SortKey,
   type Summary,
 } from "@/lib/people";
+import { type Recipient } from "@/lib/messages";
+import MessageDialog from "./MessageDialog";
 import { projectPath } from "@/lib/projects";
 import ProjectNavigation, { type ProjectChoice } from "./ProjectNavigation";
 import { senderName } from "@/lib/invites/address";
@@ -54,12 +57,14 @@ import {
   markPrinted,
   markSent,
   markSigned,
+  messageRecipients,
   selectAllIds,
   type Result,
 } from "./actions";
 
 type Dialog =
   | { kind: "person"; person: Person | null }
+  | { kind: "message"; people: Recipient[] }
   | { kind: "invite"; person?: Person }
   | { kind: "groups" }
   | { kind: "settings" }
@@ -72,7 +77,7 @@ const flag = (country: string) =>
 
 // The wide-screen columns, shared by the header and the rows so they line up.
 const COLUMNS =
-  "md:grid-cols-[auto_minmax(0,1fr)_minmax(0,1.6fr)_9.5rem_5.75rem_auto] lg:grid-cols-[auto_minmax(0,1fr)_minmax(0,1.6fr)_9.5rem_16rem_auto]";
+  "md:grid-cols-[auto_minmax(0,1fr)_minmax(0,1.25fr)_6rem_6.25rem_5.75rem_auto] lg:grid-cols-[auto_minmax(0,1fr)_minmax(0,1.5fr)_8rem_6.25rem_16rem_auto]";
 
 /** Independent milestones for each year. */
 type Step = "printed" | "signed" | "sent";
@@ -158,6 +163,7 @@ export default function AddressBook({
     filters.country ||
     filters.group ||
     filters.missingAddress ||
+    filters.message ||
     filters.card,
   );
   const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
@@ -201,17 +207,24 @@ export default function AddressBook({
     });
   }
 
-  // Everyone the filters match whose card for the year on screen still needs
-  // a step, on every page. It adds to the selection: "to-print" are the ones
-  // to print, "not-sent" the ones still to go out.
-  function selectWaiting(card: "to-print" | "not-sent") {
+  // Shortcuts add to the selection across all pages of the filtered list.
+  function selectMatching(card: "to-print" | "not-sent" | "messages") {
     startTransition(async () => {
       setNotice("");
       setInfo("");
-      const result = await selectAllIds({ ...filters, card }, project);
+      const result = await selectAllIds(
+        card === "messages"
+          ? { ...filters, message: "ready" }
+          : { ...filters, card },
+        project,
+      );
       if (!result.ok) return setNotice(result.error);
       setSelected((current) => new Set([...current, ...result.data]));
       if (result.data.length === 0) {
+        if (card === "messages")
+          return setInfo(
+            `Nobody in this list has a message for ${season} yet.`,
+          );
         setInfo(
           `Everyone ${filtering ? "who matches " : ""}already has a ${season} ${card === "to-print" ? "envelope printed or a card sent" : "card"}.`,
         );
@@ -241,10 +254,22 @@ export default function AddressBook({
     });
   }
 
-  function print(messages = false) {
+  function compose(ids: string[]) {
+    setNotice("");
+    setInfo("");
+    startTransition(async () => {
+      const result = await messageRecipients(ids, season, project);
+      if (!result.ok) return setNotice(result.error);
+      if (!result.data.length)
+        return setNotice("These people are no longer in the address book.");
+      setDialog({ kind: "message", people: result.data });
+    });
+  }
+
+  function print(messages = false, ids = [...selected]) {
     sessionStorage.setItem(
-      PRINT_KEY,
-      JSON.stringify({ ids: [...selected], year: season }),
+      messages ? MESSAGE_PRINT_KEY : PRINT_KEY,
+      JSON.stringify({ ids, year: season }),
     );
     const params = new URLSearchParams();
     if (project) params.set("project", project);
@@ -311,6 +336,7 @@ export default function AddressBook({
               Cards sent in
               <select
                 aria-label="Year"
+                disabled={isPending}
                 value={view.year || summary.current}
                 onChange={(e) => {
                   const year = Number(e.target.value);
@@ -441,6 +467,20 @@ export default function AddressBook({
             ))}
           </select>
           <select
+            aria-label="Message status"
+            value={view.message}
+            onChange={(e) =>
+              go({ message: e.target.value as Filters["message"] })
+            }
+            className="field w-auto"
+          >
+            <option value="">All messages</option>
+            <option value="ready">With message ({summary.messages})</option>
+            <option value="missing">
+              No message ({summary.people - summary.messages})
+            </option>
+          </select>
+          <select
             aria-label="Sort"
             value={view.sort}
             onChange={(e) => go({ sort: e.target.value as SortKey })}
@@ -530,7 +570,7 @@ export default function AddressBook({
                 <button
                   type="button"
                   title={`Everyone with no ${season} envelope printed and no ${season} card sent`}
-                  onClick={() => selectWaiting("to-print")}
+                  onClick={() => selectMatching("to-print")}
                   className="font-semibold text-blue underline-offset-4 hover:underline"
                 >
                   Select not printed
@@ -539,10 +579,21 @@ export default function AddressBook({
               {total > 0 && filters.card !== "sent" ? (
                 <button
                   type="button"
-                  onClick={() => selectWaiting("not-sent")}
+                  onClick={() => selectMatching("not-sent")}
                   className="font-semibold text-blue underline-offset-4 hover:underline"
                 >
                   Select not sent
+                </button>
+              ) : null}
+              {total > 0 && filters.message !== "missing" ? (
+                <button
+                  type="button"
+                  onClick={() => selectMatching("messages")}
+                  title={`Select everyone in this list with a saved ${season} message`}
+                  className="font-semibold text-blue underline-offset-4 hover:underline"
+                >
+                  Select with messages
+                  {!filtering ? ` (${summary.messages})` : ""}
                 </button>
               ) : null}
               {filtering ? (
@@ -555,6 +606,7 @@ export default function AddressBook({
                       country: "",
                       group: "",
                       missingAddress: false,
+                      message: "",
                       card: "",
                     });
                   }}
@@ -597,6 +649,7 @@ export default function AddressBook({
                       sort={view.sort}
                       onSort={(sort) => go({ sort })}
                     />
+                    <div role="columnheader">Message</div>
                     <div role="columnheader" className="justify-self-end">
                       {season} card
                     </div>
@@ -667,11 +720,37 @@ export default function AddressBook({
                       <span aria-hidden>{flag(person.country)} </span>
                       {countryName(person.country)}
                     </p>
+                    <div
+                      role="cell"
+                      className="col-start-2 row-start-4 mt-1.5 md:col-start-5 md:row-start-1 md:mt-0"
+                    >
+                      <button
+                        type="button"
+                        disabled={isPending}
+                        aria-label={`${person.message.trim() ? "Edit" : "Write"} message for ${person.name}`}
+                        onClick={() => compose([person.id])}
+                        className={`inline-flex h-8 items-center gap-1.5 rounded-full px-2.5 text-xs font-semibold transition-colors ${person.message.trim() ? "bg-blue-soft text-blue hover:bg-blue/15" : "text-muted hover:bg-line/60 hover:text-ink"}`}
+                      >
+                        {person.message.trim() ? (
+                          <CheckIcon size={14} />
+                        ) : (
+                          <PencilIcon size={14} />
+                        )}
+                        <span className="hidden md:inline">
+                          {person.message.trim() ? "Ready" : "Write"}
+                        </span>
+                        <span className="md:hidden">
+                          {person.message.trim()
+                            ? "Message ready"
+                            : "Write message"}
+                        </span>
+                      </button>
+                    </div>
                     {/* Side by side on a wide screen, one over the other on a
                         narrow one, where the name needs the room. */}
                     <div
                       role="cell"
-                      className="col-start-3 row-start-1 flex flex-col items-stretch gap-1 justify-self-end md:col-start-5 lg:flex-row lg:items-center lg:gap-1.5"
+                      className="col-start-3 row-start-1 flex flex-col items-stretch gap-1 justify-self-end md:col-start-6 lg:flex-row lg:items-center lg:gap-1.5"
                     >
                       <StepToggle
                         label="Printed"
@@ -741,22 +820,31 @@ export default function AddressBook({
 
       {selected.size > 0 ? (
         <div className="fixed inset-x-0 bottom-5 z-20 flex justify-center px-4">
-          <div className="flex max-w-full flex-wrap items-center justify-center gap-2 rounded-2xl border border-line bg-ink px-4 py-2.5 text-sm text-white shadow-paper">
-            <span className="px-1 font-semibold">
-              {selected.size.toLocaleString("en")} selected{" "}
-              {selected.size > onPage && `· ${selected.size - onPage} off page`}
-            </span>
+          <div className="flex max-w-full flex-wrap items-center justify-center gap-1 rounded-2xl border border-line bg-ink p-2 text-sm text-white shadow-paper sm:gap-2 sm:px-4 sm:py-2.5">
             <button
               type="button"
               onClick={() => print()}
-              className="btn h-9 bg-white text-ink hover:bg-gold-soft"
+              className="btn h-9 bg-white text-ink hover:bg-gold-soft max-sm:flex-1 max-sm:px-2 max-sm:text-sm"
             >
-              <PrinterIcon size={16} />
+              <PrinterIcon size={16} className="max-[370px]:hidden" />
               Print envelopes
             </button>
-            <BarButton onClick={() => print(true)}>
-              <PrinterIcon size={16} />
+            <button
+              type="button"
+              onClick={() => print(true)}
+              className="btn h-9 bg-white text-ink hover:bg-gold-soft max-sm:flex-1 max-sm:px-2 max-sm:text-sm"
+            >
+              <PrinterIcon size={16} className="max-[370px]:hidden" />
               Print messages
+            </button>
+            <div aria-hidden className="basis-full sm:hidden" />
+            <span className="px-1 font-semibold sm:order-first">
+              {selected.size.toLocaleString("en")} selected{" "}
+              {selected.size > onPage && `· ${selected.size - onPage} off page`}
+            </span>
+            <BarButton onClick={() => compose([...selected])}>
+              <PencilIcon size={16} />
+              Compose
             </BarButton>
             <MarkMenu
               onPick={(step, done) => setStep(new Set(selected), step, done)}
@@ -773,11 +861,31 @@ export default function AddressBook({
               <TrashIcon size={16} />
               Remove
             </BarButton>
-            <BarButton onClick={() => setSelected(new Set())}>Clear</BarButton>
+            <button
+              type="button"
+              className="h-9 rounded-field px-2 font-medium hover:bg-white/12"
+              onClick={() => setSelected(new Set())}
+            >
+              Clear
+            </button>
           </div>
         </div>
       ) : null}
 
+      {dialog?.kind === "message" ? (
+        <div className={envelopeFonts}>
+          <MessageDialog
+            people={dialog.people}
+            project={project}
+            season={season}
+            onPrint={(ids) => {
+              setDialog(null);
+              print(true, ids);
+            }}
+            onClose={() => setDialog(null)}
+          />
+        </div>
+      ) : null}
       {dialog?.kind === "person" ? (
         <div className={envelopeFonts}>
           <PersonDialog
@@ -980,7 +1088,7 @@ function BarButton({
     <button
       type="button"
       onClick={onClick}
-      className="inline-flex h-9 items-center gap-1.5 rounded-field px-3 font-medium text-white/85 transition-colors hover:bg-white/12 hover:text-white"
+      className="inline-flex h-9 items-center gap-1.5 rounded-field px-1.5 font-medium text-white/85 sm:px-3 transition-colors hover:bg-white/12 hover:text-white"
     >
       {children}
     </button>
@@ -999,7 +1107,7 @@ const MARKS: { label: string; step: Step; done: boolean }[] = [
 function MarkMenu({ onPick }: { onPick: (step: Step, done: boolean) => void }) {
   return (
     <details className="relative">
-      <summary className="inline-flex h-9 cursor-pointer list-none items-center gap-1.5 rounded-field px-3 font-medium text-white/85 transition-colors hover:bg-white/12 hover:text-white [&::-webkit-details-marker]:hidden">
+      <summary className="inline-flex h-9 cursor-pointer list-none items-center gap-1.5 rounded-field px-1.5 font-medium text-white/85 sm:px-3 transition-colors hover:bg-white/12 hover:text-white [&::-webkit-details-marker]:hidden">
         <CheckIcon size={16} />
         Mark as
       </summary>
@@ -1032,7 +1140,7 @@ function GroupMenu({
   const [name, setName] = useState("");
   return (
     <details className="relative">
-      <summary className="inline-flex h-9 cursor-pointer list-none items-center gap-1.5 rounded-field px-3 font-medium text-white/85 transition-colors hover:bg-white/12 hover:text-white [&::-webkit-details-marker]:hidden">
+      <summary className="inline-flex h-9 cursor-pointer list-none items-center gap-1.5 rounded-field px-1.5 font-medium text-white/85 sm:px-3 transition-colors hover:bg-white/12 hover:text-white [&::-webkit-details-marker]:hidden">
         <TagIcon size={16} />
         Add to group
       </summary>

@@ -20,7 +20,7 @@ export const metadata: Metadata = {
 
 export default function PeoplePage({ searchParams }: PageProps<"/people">) {
   return (
-    <main className="mx-auto w-full max-w-6xl flex-1 px-5 pb-28 sm:px-8">
+    <main className="mx-auto w-full max-w-6xl flex-1 px-5 pb-60 sm:px-8 sm:pb-40 lg:pb-28">
       <Suspense fallback={<Skeleton />}>
         <Book searchParams={searchParams} />
       </Suspense>

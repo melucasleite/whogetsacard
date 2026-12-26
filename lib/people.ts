@@ -10,6 +10,7 @@ export const MESSAGE_MAX = 2000;
 export const NOTES_MAX = 500;
 
 /** sessionStorage key: the address book leaves the ids to print here. */
+export const MESSAGE_PRINT_KEY = "whogetsacard:print-messages";
 export const PRINT_KEY = "whogetsacard:print";
 
 export type Person = Address & {
@@ -36,6 +37,7 @@ export type Summary = {
   /** Every year that has at least one card or draft, newest first. */
   seasons: number[];
   people: number;
+  messages: number;
   /** Envelopes printed and cards signed or sent, in that year. */
   printed: number;
   signed: number;
@@ -83,6 +85,7 @@ export type Filters = {
   country: string;
   group: string;
   missingAddress: boolean;
+  message: "" | "ready" | "missing";
   /** "to-print" leaves out a card that is already sent, printed or not. */
   card: CardFilter;
   sort: SortKey;
@@ -114,11 +117,13 @@ export function parseFilters(params: RawParams): Filters {
     one("card") ||
     (legacy === "yes" ? "sent" : legacy === "no" ? "not-sent" : "");
   const country = one("country").toUpperCase();
+  const message = one("message");
   const group = one("group");
   return {
     q: one("q").slice(0, 100),
     country: /^[A-Z]{2}$/.test(country) ? country : "",
     group: UUID.test(group) ? group : "",
+    message: message === "ready" || message === "missing" ? message : "",
     missingAddress: one("address") === "missing",
     card: Object.hasOwn(CARD_FILTERS, card) ? (card as CardFilter) : "",
     sort: Object.hasOwn(SORTS, sort) ? (sort as SortKey) : "name",
@@ -135,6 +140,7 @@ export function filtersToQuery(filters: Filters, project?: string): string {
   if (filters.country) params.set("country", filters.country);
   if (filters.group) params.set("group", filters.group);
   if (filters.missingAddress) params.set("address", "missing");
+  if (filters.message) params.set("message", filters.message);
   if (filters.card) params.set("card", filters.card);
   if (filters.sort !== "name") params.set("sort", filters.sort);
   if (filters.page > 1) params.set("page", String(filters.page));
@@ -204,7 +210,9 @@ function filtered(
   const season = f.year || thisYear();
   let query = supabase
     .from("people_list")
-    .select(columns, { count: "exact" })
+    .select(f.message ? columns + ",written:card_details()" : columns, {
+      count: "exact",
+    })
     .eq("user_id", project);
   for (const term of terms) query = query.ilike("search", `%${term}%`);
   if (f.country) query = query.eq("country", f.country);
@@ -212,6 +220,16 @@ function filtered(
   if (f.missingAddress)
     query = query.filter("line1", "match", "^[[:space:]]*$");
   const year = `{${season}}`;
+  // A left join keeps people without any card row in the missing group.
+  if (f.message) {
+    query = query
+      .eq("written.season", season)
+      .filter("written.message", "match", "[^[:space:]]");
+    query =
+      f.message === "ready"
+        ? query.not("written", "is", null)
+        : query.is("written", null);
+  }
   if (f.card === "sent") query = query.contains("sent_seasons", [season]);
   if (f.card === "signed") query = query.contains("signed_seasons", [season]);
   if (f.card === "to-sign") query = query.not("signed_seasons", "cs", year);
@@ -289,12 +307,24 @@ export async function getSummary(
   project: string,
   year = 0,
 ): Promise<Summary> {
-  const { data, error } = await supabase.rpc("project_summary", {
-    project,
-    ...(year ? { for_season: year } : {}),
-  });
-  if (error) throw new Error(error.message);
-  return data as unknown as Summary;
+  const [summary, written] = await Promise.all([
+    supabase.rpc("project_summary", {
+      project,
+      ...(year ? { for_season: year } : {}),
+    }),
+    supabase
+      .from("card_details")
+      .select("person_id", { count: "exact", head: true })
+      .eq("user_id", project)
+      .eq("season", year || thisYear())
+      .filter("message", "match", "[^[:space:]]"),
+  ]);
+  if (summary.error) throw new Error(summary.error.message);
+  if (written.error) throw new Error(written.error.message);
+  return {
+    ...(summary.data as unknown as Summary),
+    messages: written.count ?? 0,
+  };
 }
 
 export type Settings = {

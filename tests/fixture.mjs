@@ -54,6 +54,26 @@ createServer(async (req, res) => {
             ])
           )[0].stats,
         );
+      case "/rest/v1/card_details": {
+        if (req.method === "HEAD") {
+          const [{ count }] = await query(
+            "select count(*) from card_details where user_id=$1 and season=$2 and message ~ '[^[:space:]]'",
+            [owner, p.get("season").slice(3)],
+          );
+          res.setHeader("content-range", `*/${count}`);
+          return reply([]);
+        }
+        if (
+          req.method !== "POST" ||
+          Object.keys(body).sort().join() !== "message,person_id,season,user_id"
+        )
+          throw Error("Expected a message-only upsert");
+        await query(
+          "insert into card_details(user_id,person_id,season,message) values ($1,$2,$3,$4) on conflict(person_id,season) do update set message=excluded.message",
+          [body.user_id, body.person_id, body.season, body.message],
+        );
+        return reply(null, 204);
+      }
       case "/rest/v1/people_list": {
         let rows = await query("select * from people_list order by name_key");
         for (const term of p.getAll("search"))
@@ -62,6 +82,14 @@ createServer(async (req, res) => {
           rows = rows.filter((row) =>
             row.group_ids.includes(p.get("group_ids").slice(4, -1)),
           );
+        if (p.has("written")) {
+          const season = p.get("written.season").slice(3);
+          rows = rows.filter(
+            (row) =>
+              Boolean(row.cards?.[season]?.message.trim()) ===
+              (p.get("written") === "not.is.null"),
+          );
+        }
         res.setHeader("content-range", `0-${rows.length - 1}/${rows.length}`);
         return reply(rows);
       }

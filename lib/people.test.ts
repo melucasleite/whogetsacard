@@ -82,3 +82,15 @@ describe("seasonal card details", () => {
     expect(toPerson({ sent: true }).signed).toBe(false);
   });
 });
+
+describe("personal messages", () => {
+  it("combines message status with card status and the selected year", () => {
+    for (const message of ["ready", "missing"]) {
+      const filters = parseFilters({ message, card: "sent", year: "2025" });
+      expect(filtersToQuery(filters)).toBe(
+        `?message=${message}&card=sent&year=2025`,
+      );
+    }
+    expect(parseFilters({ message: "invalid" }).message).toBe("");
+  });
+});

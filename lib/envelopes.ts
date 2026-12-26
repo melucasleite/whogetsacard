@@ -44,11 +44,24 @@ export const ENVELOPE_SIZES: (EnvelopeSize & {
   },
 ];
 
+export const CARD_SIZES: typeof ENVELOPE_SIZES = [
+  { id: "5x7", name: "", note: "5 × 7 in", width: 7, height: 5 },
+  { id: "4x6", name: "", note: "4 × 6 in", width: 6, height: 4 },
+  { id: "a2", name: "A2", note: "4¼ × 5½ in", width: 5.5, height: 4.25 },
+  {
+    id: "a6",
+    name: "A6",
+    note: "105 × 148 mm",
+    width: 148 / MM,
+    height: 105 / MM,
+  },
+];
+
 const near = (a: number, b: number) => Math.abs(a - b) < 0.004;
 
 /** The preset with these measurements, if there is one. */
-export function presetFor(size: EnvelopeSize) {
-  return ENVELOPE_SIZES.find(
+export function presetFor(size: EnvelopeSize, sizes = ENVELOPE_SIZES) {
+  return sizes.find(
     (preset) =>
       near(preset.width, size.width) && near(preset.height, size.height),
   );

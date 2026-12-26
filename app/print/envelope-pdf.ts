@@ -2,7 +2,7 @@ import type { EnvelopeSize } from "@/lib/envelopes";
 import { PdfWriter } from "@/lib/pdf";
 
 /**
- * Envelopes as a PDF, one to a page, each page the size of the envelope.
+ * Envelopes or cards as a PDF, one to a page, each page the size of the envelope.
  *
  * The lettering is drawn again on a canvas, line by line, where the browser
  * laid it out on the page: the same fonts, sizes and positions as the
@@ -17,7 +17,8 @@ const DPI = 600;
 const MAX_PIXELS = 16_000_000;
 const CSS_PX_PER_INCH = 96;
 
-const LETTERING = ".envelope-return, .envelope-name, .envelope-line";
+const LETTERING =
+  ".envelope-return, .envelope-name, .envelope-line, .message-body";
 
 type Glyph = { text: string; left: number; right: number; top: number };
 
@@ -130,7 +131,7 @@ function toGray(ctx: CanvasRenderingContext2D, width: number, height: number) {
   return gray;
 }
 
-export async function envelopesToPdf(
+export async function sheetsToPdf(
   envelopes: HTMLElement[],
   size: EnvelopeSize,
   options: {

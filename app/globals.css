@@ -269,3 +269,36 @@ body {
     break-after: auto;
   }
 }
+
+/* Size the card itself in inches. Scale its preview without reflowing the letter. */
+.message-sheet {
+  padding: 0.45in 0.55in;
+  overflow: hidden;
+}
+@media screen {
+  .message-frame {
+    width: calc(var(--sheet-width) * var(--preview-scale, 1));
+  }
+  .message-page {
+    height: calc(var(--sheet-height) * var(--preview-scale, 1));
+    overflow: clip;
+    border-radius: 0.375rem;
+    box-shadow: var(--shadow-paper);
+  }
+  .message-page .message-sheet {
+    transform-origin: top left;
+    transform: scale(var(--preview-scale, 1));
+  }
+}
+@media print {
+  .message-frame {
+    break-inside: avoid;
+  }
+  .message-frame + .message-frame {
+    break-before: page;
+  }
+  .message-page {
+    height: calc(var(--sheet-height) - 0.01in);
+    overflow: hidden;
+  }
+}

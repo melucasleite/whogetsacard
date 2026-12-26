@@ -132,6 +132,21 @@ export type Database = {
           },
         ]
       }
+      card_details: {
+        Row: { user_id: string; person_id: string; season: number; signer: string; message: string; signed: boolean }
+        ComputedFields: never
+        Insert: { user_id: string; person_id: string; season: number; signer?: string; message?: string; signed?: boolean }
+        Update: { user_id?: string; person_id?: string; season?: number; signer?: string; message?: string; signed?: boolean }
+        Relationships: [
+          {
+            foreignKeyName: "card_details_person_id_user_id_fkey"
+            columns: ["person_id", "user_id"]
+            isOneToOne: false
+            referencedRelation: "people_list"
+            referencedColumns: ["id", "user_id"]
+          },
+        ]
+      }
       printed_cards: {
         Row: {
           person_id: string

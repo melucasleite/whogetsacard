@@ -5,6 +5,7 @@ import { normalizePostal, type Address } from "@/lib/address/format";
 import { COUNTRIES } from "@/lib/address/rules";
 import { DEFAULT_SIZE, cleanSide } from "@/lib/envelopes";
 import { personKey } from "@/lib/import";
+import { type Recipient } from "@/lib/messages";
 import {
   NOTES_MAX,
   MESSAGE_MAX,
@@ -474,6 +475,8 @@ export async function selectAllIds(
     country: String(filters?.country ?? ""),
     group: String(filters?.group ?? ""),
     address: filters?.missingAddress === true ? "missing" : "",
+    message: String(filters?.message ?? ""),
+    sort: String(filters?.sort ?? ""),
     card: String(filters?.card ?? ""),
     year: String(filters?.year ?? ""),
   });
@@ -482,6 +485,66 @@ export async function selectAllIds(
   } catch (error) {
     return fail(error instanceof Error ? error.message : "Could not load.");
   }
+}
+
+/** In envelope order, with the message for just the requested year. */
+export async function messageRecipients(
+  ids: string[],
+  year: number,
+  requested?: string,
+): Promise<Result<Recipient[]>> {
+  const access = await session(requested);
+  if (access.error !== undefined) return fail(access.error);
+  if (!parseYear(year)) return fail("Choose a valid card year.");
+  const { supabase, project } = access;
+  const selected = uuids(ids);
+  const people: Recipient[] = [];
+  // PostgREST limits a response to 1,000 rows.
+  for (let start = 0; start < selected.length; start += 1000) {
+    const { data, error } = await supabase
+      .rpc("project_people_by_ids", { project, ids: selected })
+      .select("id,name,cards")
+      .range(start, start + 999);
+    if (error) return fail(error.message);
+    for (const row of data) {
+      const { id, name, message, signer } = toPerson(row, year);
+      people.push({ id, name, body: message || null, signer });
+    }
+    if (data.length < 1000) break;
+  }
+  return done(people);
+}
+
+export async function saveMessage(
+  id: string,
+  year: number,
+  message: string | null,
+  requested?: string,
+): Promise<Result<string | null>> {
+  const access = await session(requested);
+  if (access.error !== undefined) return fail(access.error);
+  if (!UUID.test(id) || !parseYear(year))
+    return fail("Choose a recipient and year.");
+  const { supabase, project } = access;
+  const key = { user_id: project, person_id: id, season: year };
+  // Only an explicit removal deletes a saved message.
+  const body =
+    typeof message === "string" ? message.replace(/\r\n?/g, "\n").trim() : null;
+  if (message !== null && (!body || body.length > MESSAGE_MAX))
+    return fail(`Write a message of up to ${MESSAGE_MAX} characters.`);
+  // Only touch the message. An editor may have just changed the signer or signed status.
+  const { error } = await supabase
+    .from("card_details")
+    .upsert(
+      { ...key, message: body ?? "" },
+      { onConflict: "person_id,season" },
+    );
+  if (error)
+    return fail(
+      "Couldn’t save this message. Check that the person is still in this address book and try again.",
+    );
+  refresh();
+  return done(body);
 }
 
 /** The people to print, in name order, with the saved envelope settings. */

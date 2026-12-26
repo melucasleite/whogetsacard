@@ -2,30 +2,14 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import { flushSync } from "react-dom";
 import Envelope, {
   ENVELOPE_STYLES,
   type EnvelopeStyle,
 } from "@/components/Envelope";
-import {
-  ArrowLeftIcon,
-  CheckIcon,
-  DownloadIcon,
-  PrinterIcon,
-} from "@/components/icons";
+import { ArrowLeftIcon, CheckIcon } from "@/components/icons";
 import { formatEnvelope } from "@/lib/address/format";
 import { COUNTRIES } from "@/lib/address/rules";
-import {
-  ENVELOPE_SIZES,
-  MAX_SIDE,
-  MIN_SIDE,
-  fromInches,
-  presetFor,
-  sizeLabel,
-  sizeText,
-  toInches,
-  type EnvelopeSize,
-} from "@/lib/envelopes";
+import { sizeLabel, type EnvelopeSize } from "@/lib/envelopes";
 import {
   DEFAULT_SETTINGS,
   PRINT_KEY,
@@ -35,7 +19,7 @@ import {
 } from "@/lib/people";
 import { projectPath } from "@/lib/projects";
 import { markPrinted, peopleForPrint, saveSettings } from "../people/actions";
-import { envelopesToPdf } from "./envelope-pdf";
+import { PrintButtons, SizePicker } from "./PrintControls";
 
 type State =
   | { kind: "loading" }
@@ -43,21 +27,11 @@ type State =
   | { kind: "error"; message: string }
   | { kind: "ready"; people: Person[] };
 
-export default function PrintView({
-  project,
-  messages,
-}: {
-  project?: string;
-  messages: boolean;
-}) {
+export default function PrintView({ project }: { project?: string }) {
   const [state, setState] = useState<State>({ kind: "loading" });
   const [settings, setSettings] = useState<Settings>(DEFAULT_SETTINGS);
   const [printed, setPrinted] = useState(false);
   const [marked, setMarked] = useState<"" | "busy" | "done">("");
-  // While the PDF is being made: how many envelopes are in it so far.
-  const [pdf, setPdf] = useState<number | null>(null);
-  const [pdfError, setPdfError] = useState("");
-  const sheets = useRef<HTMLDivElement>(null);
   // The year that was on screen in the address book. 0 is this year.
   const [year, setYear] = useState(0);
   const opened = useRef(false);
@@ -91,7 +65,7 @@ export default function PrintView({
 
   // Open the print dialog as soon as the envelopes and their fonts are ready.
   useEffect(() => {
-    if (messages || state.kind !== "ready" || opened.current) return;
+    if (state.kind !== "ready" || opened.current) return;
     opened.current = true;
     let cancelled = false;
     document.fonts.ready.then(() => {
@@ -100,7 +74,7 @@ export default function PrintView({
     return () => {
       cancelled = true;
     };
-  }, [state.kind, messages]);
+  }, [state.kind]);
 
   useEffect(() => {
     const done = () => setPrinted(true);
@@ -143,48 +117,6 @@ export default function PrintView({
   }
 
   const { people } = state;
-  if (messages) {
-    const cards = people.filter((p) => p.message.trim());
-    return (
-      <div className="mx-auto max-w-3xl p-6 print:max-w-none print:p-0">
-        <header className="no-print mb-6">
-          <Link
-            className="text-blue"
-            href={projectPath(project) + (project ? "&" : "?") + "year=" + year}
-          >
-            ← Address book
-          </Link>
-          <h1 className="mt-6 font-display text-3xl">Card messages · {year}</h1>
-          <p className="my-3">
-            {cards.length} of {people.length} selected cards have messages. Each
-            message starts on a new page. Names and signer labels stay off the
-            page.
-          </p>
-          <button
-            className="btn btn-primary"
-            disabled={!cards.length}
-            onClick={() => window.print()}
-          >
-            Print messages
-          </button>
-        </header>
-        {cards.map((p) => (
-          <article
-            key={p.id}
-            className="mb-5 rounded-card bg-white p-6 print:mb-0 print:break-before-page print:first-of-type:break-before-auto print:p-0"
-          >
-            <h2 className="no-print mb-4 text-sm text-muted">
-              {p.name}
-              {p.signer && " · Signer: " + p.signer}
-            </h2>
-            <p className="whitespace-pre-wrap font-display text-xl leading-relaxed [overflow-wrap:anywhere]">
-              {p.message}
-            </p>
-          </article>
-        ))}
-      </div>
-    );
-  }
   const count = people.length;
   const size: EnvelopeSize = {
     width: settings.envelope_width,
@@ -201,32 +133,6 @@ export default function PrintView({
       project,
     );
     setMarked(result.ok ? "done" : "");
-  }
-
-  async function downloadPdf() {
-    setPdfError("");
-    // Put the full-size copies on the page: the PDF is measured from them.
-    flushSync(() => setPdf(0));
-    try {
-      const blob = await envelopesToPdf(
-        [...(sheets.current?.children ?? [])] as HTMLElement[],
-        size,
-        { title: "Envelopes", onProgress: setPdf },
-      );
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement("a");
-      link.href = url;
-      link.download = "envelopes.pdf";
-      link.click();
-      setTimeout(() => URL.revokeObjectURL(url), 60_000);
-      setPrinted(true);
-    } catch (error) {
-      setPdfError(
-        error instanceof Error ? error.message : "The PDF could not be made.",
-      );
-    } finally {
-      setPdf(null);
-    }
   }
 
   return (
@@ -252,37 +158,21 @@ export default function PrintView({
           </p>
         </div>
 
-        <div className="flex flex-col gap-2">
-          <button
-            type="button"
-            onClick={() => window.print()}
-            className="btn btn-primary"
-          >
-            <PrinterIcon />
-            Print
-          </button>
-          <button
-            type="button"
-            onClick={downloadPdf}
-            disabled={pdf !== null}
-            className="btn btn-quiet"
-          >
-            <DownloadIcon />
-            {pdf === null
-              ? "Download PDF"
-              : `Making the PDF… ${pdf} of ${count}`}
-          </button>
-          {pdfError ? (
-            <p role="alert" className="text-sm text-bad">
-              {pdfError}
-            </p>
-          ) : (
-            <p className="text-xs leading-relaxed text-muted">
-              The PDF has one envelope a page, each page {sizeText(size)}. Print
-              it at 100%, not scaled to fit.
-            </p>
-          )}
-        </div>
+        <PrintButtons
+          count={count}
+          size={size}
+          onDownloaded={() => setPrinted(true)}
+        >
+          {people.map((person) => (
+            <Envelope
+              key={person.id}
+              lines={formatEnvelope(person, settings.from_country)}
+              style={settings.envelope_style}
+              returnAddress={settings.return_address}
+              size={size}
+            />
+          ))}
+        </PrintButtons>
 
         {printed ? (
           <div className="rounded-card border border-line bg-gold-soft/60 p-4 text-sm">
@@ -406,141 +296,6 @@ export default function PrintView({
           />
         ))}
       </div>
-
-      {/* The envelopes again at full size, out of sight, while the PDF is
-          made: the ones above are scaled to fit the screen. */}
-      {pdf !== null ? (
-        <div
-          ref={sheets}
-          aria-hidden
-          className="no-print pointer-events-none invisible fixed top-0 left-0 size-0 overflow-hidden"
-        >
-          {people.map((person) => (
-            <Envelope
-              key={person.id}
-              lines={formatEnvelope(person, settings.from_country)}
-              style={settings.envelope_style}
-              returnAddress={settings.return_address}
-              size={size}
-            />
-          ))}
-        </div>
-      ) : null}
     </div>
   );
 }
-
-type Unit = "in" | "mm";
-
-/** A preset, or any two sides typed in inches or millimetres. */
-function SizePicker({
-  size,
-  onChange,
-}: {
-  size: EnvelopeSize;
-  onChange: (size: EnvelopeSize) => void;
-}) {
-  const preset = presetFor(size);
-  const [custom, setCustom] = useState(!preset);
-  const [unit, setUnit] = useState<Unit>("in");
-  // What is typed, which is not always a size yet ("5." on the way to "5.5").
-  const [typed, setTyped] = useState(() => sides(size, "in"));
-
-  const inRange = (value: number) => value >= MIN_SIDE && value <= MAX_SIDE;
-  const short = toInches(Number(typed.short), unit);
-  const long = toInches(Number(typed.long), unit);
-  const valid = inRange(short) && inRange(long);
-
-  function type(next: { short: string; long: string }, nextUnit = unit) {
-    setTyped(next);
-    const a = toInches(Number(next.short), nextUnit);
-    const b = toInches(Number(next.long), nextUnit);
-    // The long side is the width, whichever box it was typed in.
-    if (inRange(a) && inRange(b)) {
-      onChange({ width: Math.max(a, b), height: Math.min(a, b) });
-    }
-  }
-
-  return (
-    <div className="flex flex-col gap-2">
-      <label className="flex flex-col gap-1.5 text-sm font-medium">
-        Envelope size
-        <select
-          value={custom ? "custom" : (preset?.id ?? "custom")}
-          onChange={(e) => {
-            const picked = ENVELOPE_SIZES.find((s) => s.id === e.target.value);
-            setCustom(!picked);
-            if (picked) {
-              onChange({ width: picked.width, height: picked.height });
-            } else {
-              setTyped(sides(size, unit));
-            }
-          }}
-          className="field"
-        >
-          {ENVELOPE_SIZES.map((s) => (
-            <option key={s.id} value={s.id}>
-              {s.name} · {s.note}
-            </option>
-          ))}
-          <option value="custom">Custom size…</option>
-        </select>
-      </label>
-      {custom ? (
-        <>
-          <div className="grid grid-cols-[1fr_1fr_auto] gap-2 text-xs font-medium text-muted">
-            <label className="flex flex-col gap-1">
-              Short side
-              <input
-                type="number"
-                inputMode="decimal"
-                step="any"
-                value={typed.short}
-                onChange={(e) => type({ ...typed, short: e.target.value })}
-                className="field px-2.5 text-ink"
-              />
-            </label>
-            <label className="flex flex-col gap-1">
-              Long side
-              <input
-                type="number"
-                inputMode="decimal"
-                step="any"
-                value={typed.long}
-                onChange={(e) => type({ ...typed, long: e.target.value })}
-                className="field px-2.5 text-ink"
-              />
-            </label>
-            <div className="flex flex-col gap-1">
-              <span aria-hidden>Unit</span>
-              <select
-                aria-label="Unit"
-                value={unit}
-                onChange={(e) => {
-                  const next = e.target.value as Unit;
-                  setUnit(next);
-                  setTyped(sides(size, next));
-                }}
-                className="field w-auto px-2 text-ink"
-              >
-                <option value="in">in</option>
-                <option value="mm">mm</option>
-              </select>
-            </div>
-          </div>
-          {valid ? null : (
-            <p className="text-xs leading-relaxed text-bad" role="alert">
-              Each side has to be between {fromInches(MIN_SIDE, unit)} and{" "}
-              {fromInches(MAX_SIDE, unit)} {unit}.
-            </p>
-          )}
-        </>
-      ) : null}
-    </div>
-  );
-}
-
-const sides = (size: EnvelopeSize, unit: Unit) => ({
-  short: String(fromInches(size.height, unit)),
-  long: String(fromInches(size.width, unit)),
-});

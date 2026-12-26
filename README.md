@@ -1,6 +1,6 @@
 # Who Gets a Card
 
-An address book for the people you send holiday cards to. It prints the envelopes, and it writes each address the way the destination country does.
+An address book for the people you send holiday cards to. It prints personalized messages and envelopes, and it writes each address the way the destination country does.
 
 **[whogetsacard.com](https://whogetsacard.com)** · free · MIT licensed · a [lucasleite.us](https://lucasleite.us) product
 
@@ -31,6 +31,8 @@ The hosted copy is at **https://whogetsacard.com**. Anyone can make an account, 
 - **Groups.** Family, Friends, Work, whatever you like. Optional, and a person can be in several.
 - **Select all means all.** It selects everyone who matches the current filters across every page. Select not printed does the same for everyone with no envelope printed and no card sent that year, and Select not sent for everyone still waiting on a card.
 - **A year at a time.** Cards are counted per calendar year. Pick a past year to see, or fix, who got a card then.
+- **Personal messages.** Choose Write beside a name, or select several people and use Compose to work through them with Save & next. Messages belong to the selected year and are visible to editors of a shared address book. Use the message filter to find cards left to write. Select with messages picks everyone with a saved message across matching pages.
+- **Message printing.** Print messages previews one card per saved message in envelope order. People without messages are listed separately so you can write for them or skip them. Only the text you wrote goes on paper, including any greeting and signature you add. The default is a landscape 5 × 7 in card. Adjust the size, orientation and lettering, then print or download a PDF. Printing messages leaves the envelope and sent ticks alone.
 - **Envelope printing.** Pick people, press Print envelopes, and the browser's print dialog opens with one page per envelope. The size starts at 5¼ × 7¼ in (an A7 envelope, the one a 5 × 7 card goes in); the print screen has A6, A2, A9, #10, C6, DL and C5 as well, or any two sides in inches or millimetres. Three letterings, and your own name and address in the top left corner if you fill in Sent from under Settings. Only the name gets the decorative face. The address lines stay in a plain text face with lining figures, so a ZIP code reads as a ZIP code. Download PDF gives the same envelopes as a file, one page each at the envelope's size, for when the print dialog will not take the paper size.
 
 ![The print screen: 14 envelopes, the sent-from address, the envelope size and lettering pickers, and an envelope to São Paulo that ends with BRAZIL](public/screens/print.png)
@@ -106,7 +108,7 @@ To deploy, import the repository into [Vercel](https://vercel.com/new) and add t
 
 ```
 app/people/          the address book: list, filters, add and edit, bulk actions, users and invites
-app/print/           envelope preview, the print dialog and the PDF
+app/print/           envelope and message previews, the print dialog and the PDF
 app/invite/          the pages behind an address request link and a team signup link
 lib/address/         country rules, the formatter, address lookup, tests
 lib/invites/         the address request form's fields and its 21 translations
@@ -132,7 +134,7 @@ supabase/migrations/ tables, row-level security, SQL functions
 
 Apply `20261219000000_card_details.sql` with the other migrations **before** deploying the application. Existing Printed and Sent flags are preserved. Signed starts unchecked because a historical signature is unknown.
 
-Open a recipient to choose Lucas, Mikaela or enter a reusable signer, and write a message for the selected year. The Printed, Signed and Sent switches are independent. Print messages opens a preview with a separate page for each nonblank message. Choose the paper size in the browser print dialog. Only the message prints. Names, signer labels, addresses and private notes stay out of that job.
+Open a recipient to choose Lucas, Mikaela or enter a reusable signer, and write a message for the selected year. The Printed, Signed and Sent switches are independent. Print messages opens a preview with a separate page for each nonblank message. Choose the same paper size in the preview and browser print dialog. Only the message prints. Names, signer labels, addresses and private notes stay out of that job.
 
 Selections stay in the tab for each user, project and year. The header checkbox affects the visible page. Select all adds all matches across pages. Clear removes the entire selection.
 

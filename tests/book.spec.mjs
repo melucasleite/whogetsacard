@@ -150,4 +150,33 @@ test.describe("address book", () => {
       choices.getByRole("button", { name: "Rebeca" }),
     ).toHaveAttribute("aria-pressed", "true");
   });
+  test("selects saved messages and composes in order without changing the signer", async ({
+    page,
+  }) => {
+    const button = (name) => page.getByRole("button", { name, exact: true });
+    await page.getByRole("button", { name: /Select with messages/ }).click();
+    await expect(page.getByLabel("Select Ana")).toBeChecked();
+    await expect(page.getByLabel("Select Ben")).toBeChecked();
+    await button("Compose").click();
+    const dialog = page.getByRole("dialog");
+    await expect(dialog.getByText("Signer · Lucas")).toBeVisible();
+    await dialog
+      .getByLabel("Message for Ana")
+      .fill("Dear Ana,\n\nAll the best!");
+    await button("Save & next").click();
+    await expect(dialog.getByLabel("Message for Ben")).toHaveValue("Hi Ben!");
+    await button("Done").click();
+    await button("Edit message for Ana").click();
+    await expect(dialog.getByLabel("Message for Ana")).toHaveValue(
+      "Dear Ana,\n\nAll the best!",
+    );
+    await expect(dialog.getByText("Signer · Lucas")).toBeVisible();
+    page.once("dialog", (d) => d.accept());
+    await button("Remove message").click();
+    await expect(dialog.getByText("No message yet")).toBeVisible();
+    await button("Done").click();
+    await page.getByLabel("Message status").selectOption("missing");
+    await expect(button("Write message for Ana")).toBeVisible();
+    await expect(page.getByLabel("Select Ben")).toHaveCount(0);
+  });
 });

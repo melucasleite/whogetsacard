@@ -3,6 +3,7 @@ import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import { UUID } from "@/lib/projects";
 import { envelopeFonts } from "@/components/fonts";
+import MessagePrint from "./MessagePrint";
 import PrintView from "./PrintView";
 
 export const metadata: Metadata = {
@@ -29,11 +30,7 @@ async function PrintProject({
     (typeof project !== "string" || !UUID.test(project))
   )
     notFound();
-  return (
-    <PrintView
-      key={(project ?? "personal") + String(job)}
-      messages={job === "messages"}
-      project={project}
-    />
-  );
+  if (job === "messages")
+    return <MessagePrint key={project ?? "personal"} project={project} />;
+  return <PrintView key={project ?? "personal"} project={project} />;
 }
